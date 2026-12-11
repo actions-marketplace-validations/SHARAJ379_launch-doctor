@@ -1,0 +1,32 @@
+
+  Launch Doctor v0.0.0 · my-weekend-saas · 13 files · Vite, React, Supabase +2
+
+  NOT READY TO LAUNCH: 6 critical problems
+
+  Security basics   F   6 critical · 3 warnings
+  Launch readiness  D   13 warnings
+
+  FIX THESE FIRST
+
+  1. Anyone can use your Stripe account: the live secret key is in your code
+     src/lib/stripe.ts:1  sent to every visitor's browser
+     Rotate the key first: https://dashboard.stripe.com/apikeys
+
+  2. Anyone can run up your OpenAI bill: the key is public in your website
+     .env:3  VITE_OPENAI_API_KEY is copied into your site's JavaScript
+     Rotate the key first: https://platform.openai.com/api-keys
+
+  3. Anyone can read, change or delete every row in the profiles table
+     supabase/migrations/20260101000000_init.sql:1  Row Level Security is off
+
+  Also: 3 more critical · 16 warnings · 14 to check yourself
+
+  Next
+    npx launch-doctor prompt 1 --demo --copy   copy the fix prompt for 1
+    npx launch-doctor --demo --verbose         the full report
+    On your own project, every fix prompt is saved to LAUNCH_FIXES.md.
+
+  Wrong finding? https://github.com/SHARAJ379/Launch-Doctor/issues
+
+  This was a built-in sample app, not your project.
+

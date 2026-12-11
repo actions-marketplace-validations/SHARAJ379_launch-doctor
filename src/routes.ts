@@ -96,14 +96,20 @@ interface ImportRef {
   names: string[];
 }
 
-function importsOf(code: string): ImportRef[] {
+export function importsOf(code: string): ImportRef[] {
   const out: ImportRef[] = [];
+  // Each clause starts and ends with a non-space character and is at most 2,000 characters long. Otherwise the
+  // spaces around it could be split between \s+, the clause and \s* in every possible way (quadratic: a long run
+  // of spaces after "import" hung the scan). Real import clauses are far shorter.
   const re =
-    /import\s+(?!type\b)([^'"]*?)\s*from\s*["']([^"']+)["']|(?:const|let|var)\s+([\w${},\s:]+?)\s*=\s*require\(\s*["']([^"']+)["']\s*\)/g;
+    /\bimport\s+(?!type\b)([^'"\s](?:[^'"]{0,2000}?[^'"\s])?)\s*from\s*["']([^"']+)["']|\b(?:const|let|var)\s+([\w${},:](?:[\w${},\s:]{0,2000}?[\w${},:])?)\s*=\s*require\(\s*["']([^"']+)["']\s*\)/g;
+  // A barrel file: `export * from './x'` or `export { a } from './x'` hands on whatever './x' holds.
+  for (const m of code.matchAll(/\bexport\s+(?:\*(?:\s+as\s+\w+)?|\{[^}]{0,2000}\})\s*from\s*["']([^"']+)["']/g))
+    out.push({ spec: m[1]!, names: ['*'] });
   for (let m = re.exec(code); m; m = re.exec(code)) {
     const clause = m[1] ?? m[3] ?? '';
     const spec = m[2] ?? m[4] ?? '';
-    const names = [...clause.matchAll(/(?:\bas\s+)?([A-Za-z_$][\w$]*)/g)]
+    const names = [...clause.matchAll(/(?:\bas\s+)?(?<![\w$])([A-Za-z_$][\w$]*)/g)]
       .map((x) => x[1]!)
       .filter((n) => n !== 'as' && n !== 'type');
     out.push({ spec, names });
@@ -115,8 +121,16 @@ function importsOf(code: string): ImportRef[] {
 export function resolveImport(ctx: ProjectContext, from: SourceFile, spec: string): SourceFile | null {
   const bases: string[] = [];
   if (spec.startsWith('.')) bases.push(posix.join(posix.dirname(from.path), spec));
-  else if (spec.startsWith('@/') || spec.startsWith('~/')) bases.push(`src/${spec.slice(2)}`, spec.slice(2));
-  else return null;
+  else if (spec.startsWith('@/') || spec.startsWith('~/')) {
+    // The alias points at the project root or its src/ folder: the nearest one above this file, which in a
+    // monorepo is the app's own folder (apps/web/), not the repository root.
+    const rest = spec.slice(2);
+    for (let dir = posix.dirname(from.path); ; dir = posix.dirname(dir)) {
+      const prefix = dir === '.' ? '' : `${dir}/`;
+      bases.push(`${prefix}src/${rest}`, `${prefix}${rest}`);
+      if (dir === '.' || dir === '/') break;
+    }
+  } else return null;
   for (const base of bases) {
     for (const ext of EXTENSIONS) {
       const f = ctx.file(posix.normalize(base) + ext);
@@ -127,7 +141,11 @@ export function resolveImport(ctx: ProjectContext, from: SourceFile, spec: strin
 }
 
 /** Local modules reachable from `text` (a handler body) through imports of `from`, up to MAX_DEPTH hops. */
-function reach(ctx: ProjectContext, from: SourceFile, text: string): { files: SourceFile[]; unresolved: boolean } {
+export function reach(
+  ctx: ProjectContext,
+  from: SourceFile,
+  text: string,
+): { files: SourceFile[]; unresolved: boolean } {
   const seen = new Set<string>([from.path]);
   const files: SourceFile[] = [];
   let unresolved = false;
@@ -136,7 +154,8 @@ function reach(ctx: ProjectContext, from: SourceFile, text: string): { files: So
     for (const imp of importsOf(ctx.codeOf(file))) {
       const isLocal = imp.spec.startsWith('.') || imp.spec.startsWith('@/') || imp.spec.startsWith('~/');
       if (!isLocal) continue;
-      if (!imp.names.some((n) => new RegExp(`(?<![\\w$.])${n.replace(/\$/g, '\\$')}\\b`).test(used))) continue;
+      if (!imp.names.some((n) => n === '*' || new RegExp(`(?<![\\w$.])${n.replace(/\$/g, '\\$')}\\b`).test(used)))
+        continue;
       const target = resolveImport(ctx, file, imp.spec);
       if (!target) {
         unresolved = true;
@@ -208,6 +227,24 @@ const REJECTS = /\b401\b|\b403\b|unauthori[sz]ed|\bforbidden\b|redirect\s*\(|\bt
 /** Wrappers that put a check around a whole handler. */
 const AUTH_WRAPPER = /\b(?:with[A-Z]\w*Auth\w*|withAuth\w*|requireAuth\w*|authenticated\w*|auth)\s*\(/;
 
+/** A wrapper with a name like withWorkspace( or withTeam(: counted when its own code, in a module the handler reaches, reads who is calling and turns signed-out callers away. */
+const NAMED_WRAPPER = /\b(with[A-Z]\w*)\s*\(/g;
+const READS_CALLER =
+  /\b(?:getServerSession|getSession|getToken|currentUser|authenticate\w*|verify\w*(?:Token|Jwt)|bearer|authorization|session|apiKey|api_key)\b/i;
+function wrapsWithAuth(ctx: ProjectContext, h: RouteHandler): boolean {
+  for (const m of h.head.matchAll(NAMED_WRAPPER)) {
+    const def = new RegExp(`(?:function\\s+|(?:const|let|var)\\s+)${m[1]}\\b`);
+    for (const f of h.reached) {
+      const code = ctx.codeOf(f);
+      const at = def.exec(code);
+      if (!at) continue;
+      const body = code.slice(at.index, at.index + 6000);
+      if (READS_CALLER.test(body) && REJECTS.test(body)) return true;
+    }
+  }
+  return false;
+}
+
 export interface HandlerEvidence {
   /** Handler text plus the text of the modules it reaches: used to decide whether it makes a paid call. */
   calls: string;
@@ -218,12 +255,27 @@ export interface HandlerEvidence {
 
 export function evidenceOf(ctx: ProjectContext, h: RouteHandler): HandlerEvidence {
   const calls = [h.text, ...h.reached.map((f) => ctx.codeOf(f))].join('\n');
-  return { calls, scope: `${calls}\n${h.shared}`, wrapped: AUTH_WRAPPER.test(h.head) };
+  return { calls, scope: `${calls}\n${h.shared}`, wrapped: AUTH_WRAPPER.test(h.head) || wrapsWithAuth(ctx, h) };
 }
 
 export function authIsUsed(authRe: RegExp, ev: HandlerEvidence): boolean {
   if (ev.wrapped) return true;
-  return authRe.test(ev.scope) && REJECTS.test(ev.scope);
+  // An imported sign-in helper that is never called checks nothing, so import lines don't count.
+  const scope = withoutImports(ev.scope);
+  return authRe.test(scope) && REJECTS.test(scope);
+}
+
+/**
+ * `code` without its import and require statements (JavaScript and Python). A sign-in helper that is only imported
+ * checks nothing, so a sign-in pattern must not count the import line. Every bound is fixed, so this stays linear.
+ */
+export function withoutImports(code: string): string {
+  return code
+    .replace(/^[ \t]*import\b[^;'"]{0,2000}?\bfrom\s*["'][^"'\n]*["'];?/gm, '')
+    .replace(/^[ \t]*import\s*["'][^"'\n]*["'];?/gm, '')
+    .replace(/^[ \t]*export\s*(?:\*(?:\s+as\s+\w+)?|\{[^}]{0,2000}\})\s*from\s*["'][^"'\n]*["'];?/gm, '')
+    .replace(/^[ \t]*(?:const|let|var)\s+[\w${},\s:]{1,500}?=\s*require\(\s*["'][^"'\n]*["']\s*\)[\w.]*;?/gm, '')
+    .replace(/^[ \t]*(?:from[ \t]+[\w.]+[ \t]+)?import[ \t]+[^\n'"]*$/gm, '');
 }
 
 // ---------- middleware matcher against a concrete URL path ----------

@@ -20,7 +20,7 @@ import {
 } from '../src/github.js';
 import { runDoctor } from '../src/index.js';
 import type { Finding, Report } from '../src/types.js';
-import { fakeKey, makeProject } from './helpers.js';
+import { cliEnv, fakeKey, makeProject } from './helpers.js';
 
 const CLI = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 
@@ -154,6 +154,7 @@ test('prContextFromEnv explains why it skips, and finds the pull request when th
     GITHUB_REPOSITORY: 'octo/app',
     GITHUB_EVENT_PATH: eventPath,
     GITHUB_WORKSPACE: dir,
+    GITHUB_RUN_ID: '987654',
   });
   assert.equal(typeof found, 'object');
   const c = found as PrContext;
@@ -161,6 +162,33 @@ test('prContextFromEnv explains why it skips, and finds the pull request when th
   assert.equal(c.headSha, 'f00');
   assert.equal(c.prefix, 'web');
   assert.equal(c.apiUrl, 'https://api.github.com');
+  assert.equal(c.runId, '987654');
+});
+
+test('the summary comment stays under GitHub limit with thousands of findings and very long paths', async () => {
+  const { report } = await leakyReport();
+  for (const pathLen of [40, 480]) {
+    const path = (i: number) => `${'d'.repeat(pathLen - 12)}/f${String(i).padStart(5, '0')}.ts`;
+    const findings: Finding[] = Array.from({ length: 5000 }, (_, i) => ({
+      id: 'stripe-live-key',
+      severity: i % 3 ? 'critical' : 'warning',
+      title: `A live key in ${path(i)} ${'and a long explanation '.repeat(40)}`,
+      why: 'x',
+      fixPrompt: 'y',
+      location: { file: path(i), line: 1 },
+    }));
+    const r: Report = { ...report, categories: [{ ...report.categories[0]!, findings }] };
+    // Half the findings are on lines the pull request adds, half elsewhere.
+    const changed = new Map(findings.filter((_, i) => i % 2).map((f) => [f.location!.file, 'all' as const]));
+    const body = renderPrComment(r, placeFindings(r, changed, ''), ctx({ runId: '42' }));
+    assert.ok(body.length <= 65_536, `${pathLen}-character paths: ${body.length} characters`);
+    assert.match(
+      body,
+      /\.\.\.and \d+ more\. Every finding is listed in the \[job summary\]\(https:\/\/github\.test\/octo\/app\/actions\/runs\/42\)/,
+    );
+  }
+  const small = renderPrComment(report, placeFindings(report, new Map(), ''), ctx());
+  assert.ok(!small.includes('more. Every finding'), 'a short list is not cut');
 });
 
 interface Call {
@@ -269,12 +297,14 @@ test('permission errors are explained in plain words', () => {
 test('the CLI skips --pr-comment outside a pull request and writes step outputs', async () => {
   const { dir } = await leakyReport();
   const outputs = join(dir, 'outputs.txt');
+  const summary = join(dir, 'summary.md');
   writeFileSync(outputs, '');
-  const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1', GITHUB_OUTPUT: outputs };
-  delete env.GITHUB_ACTIONS;
+  writeFileSync(summary, '');
+  // Its own temp files for both variables. cliEnv() leaves out the rest of what GitHub Actions sets, GITHUB_ACTIONS
+  // included, so "not running on GitHub Actions" is true on a runner too.
   const res = spawnSync(process.execPath, [CLI, dir, '--offline', '--no-file', '--pr-comment'], {
     encoding: 'utf8',
-    env,
+    env: cliEnv({ NO_COLOR: '1', GITHUB_OUTPUT: outputs, GITHUB_STEP_SUMMARY: summary }),
   });
   assert.equal(res.status, 0, res.stderr);
   assert.match(res.stderr, /--pr-comment: skipped, not running on GitHub Actions/);

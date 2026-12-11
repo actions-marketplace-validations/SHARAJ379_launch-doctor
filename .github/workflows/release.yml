@@ -1,30 +1,37 @@
 name: Release
 
-# Runs when a version tag (for example v0.3.0) is pushed:
-# 1. tests, and a check that the tag matches package.json,
-# 2. a GitHub release with that version's CHANGELOG.md section as the notes,
-# 3. moves the major tag (v0) to this release, so `uses: SHARAJ379/launch-doctor@v0` gets it,
-# 4. publishes to npm, but only when an NPM_TOKEN repository secret is set.
+# Runs when a version tag (for example v0.3.0) is pushed. Two jobs, so that the code that runs the tests never holds
+# the permissions that publish:
+# 1. test: npm ci, npm test and a check that the tag matches package.json, with read-only permissions;
+# 2. release, only after test passes: a fresh checkout and a clean build (npm ci --ignore-scripts, so no install script
+#    runs in this job), a GitHub release with that version's CHANGELOG.md section as the notes, the major tag (v0)
+#    moved to this release so `uses: SHARAJ379/Launch-Doctor@v0` gets it, and the npm publish with npm trusted
+#    publishing (OIDC): no npm token is stored anywhere, and the package gets a provenance statement linking it to
+#    this tag and run. The npm publish runs first: if it fails, the job stops before the GitHub release is created
+#    and before v0 moves, so a failed publish leaves no release and no Action version that is not on npm. A re-run
+#    after fixing npm skips the publish when the version is already there and goes on to the release.
+#    npm must list this repository and "release.yml" as the package's trusted publisher (see
+#    CONTRIBUTING.md).
 
 on:
   push:
     tags: ['v*.*.*']
 
 permissions:
-  contents: write # create the GitHub release and move the major tag
-  id-token: write # for npm provenance
+  contents: read
 
 jobs:
-  release:
-    name: Release
+  test:
+    name: Test the tag
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
-          registry-url: https://registry.npmjs.org
       - run: npm ci
       - run: npm test
       - name: Check the tag matches package.json
@@ -35,6 +42,25 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $PKG_VERSION"
             exit 1
           fi
+
+  release:
+    name: Release
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub release and move the major tag
+      id-token: write # npm trusted publishing and provenance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          # No npm cache in the job that publishes, and no registry-url: it writes an .npmrc that expects a token,
+          # and trusted publishing needs none.
+      - name: Build from a clean install, with no install scripts
+        run: |
+          npm ci --ignore-scripts
+          npm run build
       - name: Release notes from CHANGELOG.md
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
@@ -47,6 +73,18 @@ jobs:
             echo "::error::CHANGELOG.md has no \"## [$VERSION]\" section"
             exit 1
           fi
+      - name: Publish to npm (trusted publishing)
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if npm view "launch-doctor@$VERSION" version > /dev/null 2>&1; then
+            echo "launch-doctor@$VERSION is already on npm."
+            exit 0
+          fi
+          # Trusted publishing needs npm 11.5.1 or later; Node 22 comes with npm 10.
+          npm install --global npm@11.6.2
+          # The tests ran in the test job. --ignore-scripts skips prepublishOnly and prepare, so nothing else runs
+          # here: the package is the build from the step above.
+          npm publish --provenance --access public --ignore-scripts
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -61,12 +99,3 @@ jobs:
           MAJOR="${GITHUB_REF_NAME%%.*}"
           git tag -f "$MAJOR" "$GITHUB_SHA"
           git push -f origin "refs/tags/$MAJOR"
-      - name: Publish to npm
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "::notice::No NPM_TOKEN secret, so this release was not published to npm."
-            exit 0
-          fi
-          npm publish --provenance --access public

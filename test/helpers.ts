@@ -4,10 +4,29 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { Report } from '../src/types.js';
 
-// Tests spawn the CLI with process.env. On GitHub Actions that would write test runs into the real job summary.
+// On GitHub Actions these point at the real job summary, the real step outputs and the event of the run, and the CLI
+// writes to the first two. Importing this file takes them out of this process, so a test that spreads process.env
+// into a child process does not pass them on. A test file that does not import this one is covered by setup.ts, which
+// npm test loads into every test file: it hands out stand-in files and fails the file if anything writes to them.
+// Do not rely on either for a test that is about these variables: build its environment with cliEnv().
 delete process.env.GITHUB_STEP_SUMMARY;
 delete process.env.GITHUB_OUTPUT;
 delete process.env.GITHUB_EVENT_NAME;
+
+/**
+ * The environment to run the CLI with from a test: this process's, without anything GitHub Actions adds
+ * (GITHUB_STEP_SUMMARY, GITHUB_OUTPUT, GITHUB_EVENT_NAME, GITHUB_ACTIONS and the rest) and without FORCE_COLOR and
+ * NO_COLOR, with `extra` on top.
+ * A test of the job summary or the step outputs passes its own temp files in `extra`, for both variables, because one
+ * scan writes both. A test never uses the runner's files.
+ */
+export function cliEnv(extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [name, value] of Object.entries(process.env)) {
+    if (!/^(?:GITHUB_|(?:FORCE|NO)_COLOR$)/i.test(name)) env[name] = value;
+  }
+  return { ...env, ...extra };
+}
 
 /** Create a throwaway project folder from a { path: content } map. */
 export function makeProject(files: Record<string, string>): string {
@@ -68,4 +87,22 @@ export function hasGit(): boolean {
 
 export function git(cwd: string, ...args: string[]): void {
   execFileSync('git', args, { cwd, stdio: 'ignore' });
+}
+
+/** Run git with a throwaway identity (so commits work on any machine) and return its output. */
+export function gitOut(cwd: string, ...args: string[]): string {
+  return execFileSync(
+    'git',
+    ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'core.autocrlf=false', ...args],
+    { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+  ).trim();
+}
+
+/** A git repository with one commit holding `files`. */
+export function makeRepo(files: Record<string, string>): string {
+  const dir = makeProject(files);
+  gitOut(dir, 'init', '-q');
+  gitOut(dir, 'add', '-A');
+  gitOut(dir, 'commit', '-q', '-m', 'base');
+  return dir;
 }

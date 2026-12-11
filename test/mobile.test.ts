@@ -148,7 +148,11 @@ test('mobile monitoring: crash reporting and the store dashboards', async () => 
   assert.ok(!manualIds(bare).includes('uptime-monitor'), 'no website to watch');
 
   const withSentry = await runDoctor(
-    makeProject({ 'package.json': expoPackage({ '@sentry/react-native': '7' }), 'app.json': appJson({}) }),
+    makeProject({
+      'package.json': expoPackage({ '@sentry/react-native': '7' }),
+      'app.json': appJson({}),
+      'App.tsx': "import * as Sentry from '@sentry/react-native';\nSentry.init({});\n",
+    }),
     opts,
   );
   assert.ok(!ids(withSentry).includes('no-error-tracking'));

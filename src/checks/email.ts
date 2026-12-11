@@ -52,7 +52,9 @@ const DKIM_SELECTORS = [
   'brevo1',
 ];
 
-const EMAIL_RE = /[A-Za-z0-9._%+-]+@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})/;
+// Every part is bounded (a local part has at most 64 characters, a domain label 63), so a long run of letters with no
+// "@" (a crafted .env value) is read in linear time. Unbounded, it took quadratic time and a 900 KB line hung the scan.
+const EMAIL_RE = /[A-Za-z0-9._%+-]{1,64}@((?:[A-Za-z0-9-]{1,63}\.){1,10}[A-Za-z]{2,24})/;
 
 interface Sender {
   email: string;

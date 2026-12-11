@@ -14,7 +14,9 @@ function hasPage(ctx: ProjectContext, words: string[], fullUrls = false): boolea
   if (ctx.find(linkRe, appCode, 1).length > 0) return true;
   if (!fullUrls) return false;
   // Mobile apps (and many sites) link to a policy hosted elsewhere: https://myapp.com/privacy
-  const urlRe = new RegExp(`https?://[^\\s"'\`]+/(?:[\\w-]+/)*(?:${alt})[\\w-]*\\b`, 'i');
+  // Host, then path segments split at "/" (each can only be read one way), then the policy word. The old form,
+  // "[^\s]+/(?:[\w-]+/)*", could split a long path in many ways and was quadratic on long URLs.
+  const urlRe = new RegExp(`https?://[^\\s"'\`/]+(?:/[^\\s"'\`/]+)*?/(?:${alt})[\\w-]*\\b`, 'i');
   return ctx.find(urlRe, appCode, 1).length > 0;
 }
 

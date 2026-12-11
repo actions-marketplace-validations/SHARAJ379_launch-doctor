@@ -1,7 +1,7 @@
 import type { Finding, Report } from './types.js';
 
 const SCHEMA = 'https://json.schemastore.org/sarif-2.1.0.json';
-const INFO_URI = 'https://github.com/SHARAJ379/launch-doctor';
+const INFO_URI = 'https://github.com/SHARAJ379/Launch-Doctor';
 
 interface SarifOptions {
   /**
@@ -57,6 +57,16 @@ export function renderSarif(report: Report, opts: SarifOptions = {}): string {
       {
         tool: { driver: { name: 'Launch Doctor', version: report.version, informationUri: INFO_URI, rules } },
         results,
+        ...(report.historyCut
+          ? {
+              invocations: [
+                {
+                  executionSuccessful: true,
+                  toolExecutionNotifications: [{ level: 'warning', message: { text: report.historyCut } }],
+                },
+              ],
+            }
+          : {}),
       },
     ],
   };

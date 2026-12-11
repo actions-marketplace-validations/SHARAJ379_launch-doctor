@@ -1,12 +1,22 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.6.7/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.mjs", "*.json", "!package-lock.json", "!dist"]
+    "includes": [
+      "src/**/*.ts",
+      "src/**/*.cts",
+      "test/**/*.ts",
+      "scripts/**/*.mjs",
+      "*.json",
+      "!package-lock.json",
+      "!dist",
+      "!.stress",
+      "!.corpus"
+    ]
   },
   "formatter": {
     "enabled": true,
@@ -37,6 +47,19 @@
       }
     }
   },
+  "overrides": [
+    {
+      "includes": ["src/bin.cts"],
+      "javascript": { "formatter": { "trailingCommas": "none" } },
+      "linter": {
+        "rules": {
+          "suspicious": { "noVar": "off" },
+          "complexity": { "useArrowFunction": "off", "useOptionalChain": "off" },
+          "style": { "useTemplate": "off", "useNodejsImportProtocol": "off" }
+        }
+      }
+    }
+  ],
   "assist": {
     "enabled": true,
     "actions": {

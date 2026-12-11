@@ -10,7 +10,7 @@ const [pack] = JSON.parse(out);
 const files = pack.files.map((f) => f.path.replace(/\\/g, '/'));
 
 const unexpected = files.filter((f) => !ALLOWED.some((re) => re.test(f)));
-const missing = ['dist/src/cli.js', 'README.md', 'LICENSE', 'CHANGELOG.md', 'package.json'].filter(
+const missing = ['dist/src/bin.cjs', 'dist/src/cli.js', 'README.md', 'LICENSE', 'CHANGELOG.md', 'package.json'].filter(
   (f) => !files.includes(f),
 );
 

@@ -5,3 +5,7 @@ dist/
 LAUNCH_FIXES.md
 LAUNCH_FIXES_LIVE.md
 .aletheore/
+# Local clones of sample apps used to test the scanner; never part of the repo.
+.corpus/
+# Stress-test results and logs (scripts/stress). The generated projects go to the system temp folder.
+.stress/

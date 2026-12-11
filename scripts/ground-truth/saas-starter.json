@@ -1,0 +1,43 @@
+{
+  "app": "saas-starter",
+  "labelled": "2026-12-06, by reading the code at the pinned commit in scripts/corpus.json",
+  "findings": [
+    {
+      "rule": "no-error-tracking",
+      "label": "real",
+      "note": "No error-tracking library (Sentry, Bugsnag, Rollbar, ...) in any manifest."
+    },
+    {
+      "rule": "no-error-boundary",
+      "label": "real",
+      "note": "No app/error.tsx or global-error.tsx."
+    },
+    {
+      "rule": "no-privacy-policy",
+      "label": "real",
+      "note": "No privacy page."
+    },
+    {
+      "rule": "no-terms",
+      "label": "real",
+      "note": "No terms page."
+    },
+    {
+      "rule": "no-refund-policy",
+      "label": "real",
+      "note": "Stripe subscriptions, no refund policy."
+    },
+    {
+      "rule": "no-contact",
+      "label": "real",
+      "note": "No contact page or email."
+    },
+    {
+      "rule": "no-social-preview",
+      "label": "real",
+      "note": "No og:image or opengraph-image."
+    }
+  ],
+  "misses": [],
+  "outOfScope": []
+}

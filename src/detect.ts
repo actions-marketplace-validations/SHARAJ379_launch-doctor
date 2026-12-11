@@ -141,6 +141,6 @@ export function detectEmailProviders(ctx: ProjectContext): string[] {
   return out;
 }
 
-/** Common ways code checks who the user is. */
+/** Common ways code checks who the user is. Test it on withoutImports(code) (routes.ts): an import checks nothing. */
 export const AUTH_CHECK_RE =
   /getServerSession|\bauth\s*\(\s*\)|currentUser\s*\(|getAuth\s*\(|\.getUser\s*\(|getSession\s*\(|verifyIdToken|verifyToken|jwtVerify|jwt\.verify|clerkClient|withAuth|requireAuth|requireUser|isAuthenticated|ensureAuth|session\?\.user|session\.user|req\.user|request\.user|ctx\.user|locals\.user|validateRequest|getKindeServerSession|getToken\s*\(/;

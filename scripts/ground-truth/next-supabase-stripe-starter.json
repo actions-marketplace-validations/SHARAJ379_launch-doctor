@@ -1,0 +1,53 @@
+{
+  "app": "next-supabase-stripe-starter",
+  "labelled": "2026-12-06, by reading the code at the pinned commit in scripts/corpus.json",
+  "findings": [
+    {
+      "rule": "supabase-getsession-server",
+      "label": "real",
+      "file": "src/features/account/controllers/get-session.ts",
+      "lines": [
+        6,
+        6
+      ],
+      "note": "Server code (manage-subscription route, account page) trusts getSession(), which does not revalidate the JWT."
+    },
+    {
+      "rule": "no-error-tracking",
+      "label": "real",
+      "note": "No error-tracking library (Sentry, Bugsnag, Rollbar, ...) in any manifest."
+    },
+    {
+      "rule": "no-error-boundary",
+      "label": "real",
+      "note": "No error.tsx."
+    },
+    {
+      "rule": "no-refund-policy",
+      "label": "real",
+      "note": "Subscriptions, no refund policy."
+    },
+    {
+      "rule": "no-account-deletion",
+      "label": "real",
+      "note": "No account deletion."
+    },
+    {
+      "rule": "default-title",
+      "label": "real",
+      "file": "src/app/layout.tsx",
+      "lines": [
+        29,
+        31
+      ],
+      "note": "metadata.title is \"Create Next App\"."
+    },
+    {
+      "rule": "no-social-preview",
+      "label": "real",
+      "note": "No og:image."
+    }
+  ],
+  "misses": [],
+  "outOfScope": []
+}

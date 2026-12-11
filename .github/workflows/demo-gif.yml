@@ -1,0 +1,69 @@
+name: Demo GIF
+
+# Regenerates the README demo (docs/demo/demo.gif) from docs/demo/demo.tape with VHS.
+# Run it by hand from the Actions tab after a release is on npm: the tape runs
+# `npx launch-doctor`, so the GIF shows the published version.
+# It uploads the GIF as a run artifact and opens a pull request with it; it never pushes to main.
+# VHS is only used here, it is not a dependency of the package.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write # push the branch with the new GIF
+  pull-requests: write # open the pull request
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  demo-gif:
+    name: Regenerate the demo GIF
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      # Without a path the action only installs VHS (with ttyd, ffmpeg and the fonts).
+      - uses: charmbracelet/vhs-action@0aaf74bab0f8f2acdeb31659800925cce8923073 # v3.0.0
+        with:
+          install-fonts: 'true'
+      # Launch Doctor hides its banner when CI or GITHUB_ACTIONS is set (shouldShowBanner in
+      # src/banner.ts). The action empties CI, but GITHUB_ACTIONS stays "true", so remove both for
+      # VHS and the shell it records. The banner's other conditions (a terminal at least 53 columns
+      # wide) come from the tape. The tape shows the banner first, then scrolls to the verdict.
+      - name: Record the demo GIF
+        run: env -u CI -u GITHUB_ACTIONS vhs docs/demo/demo.tape
+      - name: Check the GIF size
+        run: |
+          SIZE=$(stat -c %s docs/demo/demo.gif)
+          echo "docs/demo/demo.gif is $SIZE bytes"
+          if [ "$SIZE" -gt 2097152 ]; then
+            echo "::error::The demo GIF is over 2 MB. Shorten the tape or lower its Framerate."
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo-gif
+          path: docs/demo/demo.gif
+      - name: Open a pull request with the new GIF
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- docs/demo/demo.gif; then
+            echo "The GIF did not change."
+            exit 0
+          fi
+          BRANCH="demo-gif-${GITHUB_RUN_ID}"
+          VERSION="$(npm view launch-doctor version)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git add docs/demo/demo.gif
+          git commit -m "Regenerate the demo GIF for launch-doctor $VERSION"
+          git push origin "$BRANCH"
+          gh pr create --base main --head "$BRANCH" \
+            --title "Regenerate the demo GIF for launch-doctor $VERSION" \
+            --body "Generated from docs/demo/demo.tape by the Demo GIF workflow (run ${GITHUB_RUN_ID}). Check the GIF before merging."

@@ -1,0 +1,1505 @@
+{
+  "apps": {
+    "taxonomy": {
+      "sha": "298a8857c7128a0d121e7f699dfd729f23b3966d",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Next.js",
+        "React",
+        "Prisma",
+        "Stripe",
+        "NextAuth"
+      ],
+      "filesScanned": 158,
+      "findings": [
+        "warning no-account-deletion (project-wide) | Users can't delete their account",
+        "warning no-contact (project-wide) | No contact page or email",
+        "warning no-error-boundary (project-wide) | No friendly error screen",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-refund-policy (project-wide) | No refund or cancellation policy"
+      ],
+      "manual": [
+        "backups",
+        "email-dns",
+        "email-real-inbox",
+        "failed-and-cancelled",
+        "know-your-logs",
+        "live-test-purchase",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "nextjs-subscription-payments": {
+      "sha": "bdd0813206e47e6b218d42f15a7976c8a0d3c3eb",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Next.js",
+        "React",
+        "Supabase",
+        "Stripe"
+      ],
+      "filesScanned": 71,
+      "findings": [
+        "warning no-account-deletion (project-wide) | Users can't delete their account",
+        "warning no-contact (project-wide) | No contact page or email",
+        "warning no-error-boundary (project-wide) | No friendly error screen",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-refund-policy (project-wide) | No refund or cancellation policy",
+        "warning no-terms (project-wide) | No terms of service page"
+      ],
+      "manual": [
+        "backups",
+        "email-dns",
+        "email-real-inbox",
+        "failed-and-cancelled",
+        "know-your-logs",
+        "live-test-purchase",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "supabase-public-read",
+        "supabase-smtp",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "saas-starter": {
+      "sha": "6e33e58b1e553a41fe22e6b941a7229a002de361",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Next.js",
+        "React",
+        "Drizzle",
+        "Stripe"
+      ],
+      "filesScanned": 51,
+      "findings": [
+        "warning no-contact (project-wide) | No contact page or email",
+        "warning no-error-boundary (project-wide) | No friendly error screen",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-refund-policy (project-wide) | No refund or cancellation policy",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared",
+        "warning no-terms (project-wide) | No terms of service page"
+      ],
+      "manual": [
+        "backups",
+        "failed-and-cancelled",
+        "know-your-logs",
+        "live-test-purchase",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "saas-starter-kit": {
+      "sha": "abc9b686823cbfb4973c79bc36fea37a3244be6c",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Next.js",
+        "React",
+        "Prisma",
+        "Stripe",
+        "NextAuth"
+      ],
+      "filesScanned": 315,
+      "findings": [
+        "warning no-contact (project-wide) | No contact page or email",
+        "warning no-refund-policy (project-wide) | No refund or cancellation policy",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared"
+      ],
+      "manual": [
+        "backups",
+        "cookie-consent",
+        "email-dns",
+        "email-real-inbox",
+        "failed-and-cancelled",
+        "know-your-logs",
+        "live-test-purchase",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "documenso": {
+      "sha": "3cfdf7f7648117846d7a78b9b37be19641ba8e0d",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Next.js",
+        "Vite",
+        "React",
+        "Hono",
+        "Prisma",
+        "Stripe",
+        "Vercel AI SDK"
+      ],
+      "filesScanned": 2911,
+      "findings": [
+        "warning no-refund-policy (project-wide) | No refund or cancellation policy"
+      ],
+      "manual": [
+        "backups",
+        "cookie-consent",
+        "email-dns",
+        "email-real-inbox",
+        "failed-and-cancelled",
+        "know-your-logs",
+        "live-test-purchase",
+        "phone-test",
+        "separate-keys",
+        "spending-limits",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "next-supabase-stripe-starter": {
+      "sha": "9839fd47d282b1b41a80fb82efea80ac7d1080bc",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Next.js",
+        "React",
+        "Supabase",
+        "Stripe"
+      ],
+      "filesScanned": 67,
+      "findings": [
+        "warning default-title src/app/layout.tsx:30 | Your browser tab still says \"Create Next App\"",
+        "warning no-account-deletion (project-wide) | Users can't delete their account",
+        "warning no-error-boundary (project-wide) | No friendly error screen",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-refund-policy (project-wide) | No refund or cancellation policy",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared",
+        "warning supabase-getsession-server src/features/account/controllers/get-session.ts:6 | Server code trusts supabase.auth.getSession() (src/features/account/controllers/get-session.ts)"
+      ],
+      "manual": [
+        "backups",
+        "email-dns",
+        "email-real-inbox",
+        "failed-and-cancelled",
+        "know-your-logs",
+        "live-test-purchase",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "supabase-public-read",
+        "supabase-smtp",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "nextjs-saas-starter-kit-lite": {
+      "sha": "9ff430df9c58516add0136bd01ed800ce551675e",
+      "grade": "B",
+      "score": 88,
+      "stack": [
+        "Next.js",
+        "React",
+        "Supabase"
+      ],
+      "filesScanned": 356,
+      "findings": [
+        "warning env-committed apps/web/.env | apps/web/.env is saved in git",
+        "warning env-committed apps/web/.env.development | apps/web/.env.development is saved in git",
+        "warning env-committed apps/web/.env.test | apps/web/.env.test is saved in git",
+        "warning no-error-tracking (project-wide) | No error tracking"
+      ],
+      "manual": [
+        "backups",
+        "email-dns",
+        "email-real-inbox",
+        "know-your-logs",
+        "phone-test",
+        "separate-keys",
+        "supabase-smtp",
+        "supabase-storage-dashboard",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "SaaS-Boilerplate": {
+      "sha": "e3952a7ed5b0ef172ac4363c4644b8c334d1094b",
+      "grade": "B",
+      "score": 80,
+      "stack": [
+        "Next.js",
+        "Vite",
+        "React",
+        "Drizzle",
+        "Clerk"
+      ],
+      "filesScanned": 114,
+      "findings": [
+        "warning env-committed .env | .env is saved in git",
+        "warning env-committed .env.production | .env.production is saved in git",
+        "warning hardcoded-localhost src/utils/Helpers.ts:20 | Your app calls localhost",
+        "warning no-account-deletion (project-wide) | Users can't delete their account",
+        "warning no-description (project-wide) | No page description",
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared",
+        "warning no-terms (project-wide) | No terms of service page"
+      ],
+      "manual": [
+        "backups",
+        "clerk-production-instance",
+        "know-your-logs",
+        "not-found-page",
+        "phone-test",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "next-enterprise": {
+      "sha": "97c4f3ed6be0a5b255d0e71606c7b355138281a9",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Next.js",
+        "React"
+      ],
+      "filesScanned": 32,
+      "findings": [
+        "warning no-error-boundary (project-wide) | No friendly error screen"
+      ],
+      "manual": [
+        "know-your-logs",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "mvp-boilerplate": {
+      "sha": "7b450887df87ede31ae4b1282df8a13456f45243",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Next.js",
+        "React",
+        "Supabase",
+        "Stripe"
+      ],
+      "filesScanned": 227,
+      "findings": [
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-refund-policy (project-wide) | No refund or cancellation policy",
+        "warning no-terms (project-wide) | No terms of service page"
+      ],
+      "manual": [
+        "backups",
+        "cookie-consent",
+        "email-dns",
+        "email-real-inbox",
+        "failed-and-cancelled",
+        "know-your-logs",
+        "live-test-purchase",
+        "not-found-page",
+        "phone-test",
+        "separate-keys",
+        "supabase-public-read",
+        "supabase-smtp",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "nextjs-supabase-boilerplate": {
+      "sha": "5d9ebfb75cd29732d4dea0882bebb0f6f47b189a",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Next.js",
+        "React",
+        "Supabase",
+        "Stripe"
+      ],
+      "filesScanned": 44,
+      "findings": [
+        "warning no-account-deletion (project-wide) | Users can't delete their account",
+        "warning no-contact (project-wide) | No contact page or email",
+        "warning no-error-boundary (project-wide) | No friendly error screen",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-refund-policy (project-wide) | No refund or cancellation policy",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared",
+        "warning no-terms (project-wide) | No terms of service page",
+        "warning supabase-getsession-server middleware.ts:7 | Server code trusts supabase.auth.getSession() (middleware.ts)"
+      ],
+      "manual": [
+        "backups",
+        "email-dns",
+        "email-real-inbox",
+        "failed-and-cancelled",
+        "know-your-logs",
+        "live-test-purchase",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "supabase-public-read",
+        "supabase-smtp",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "ai-image": {
+      "sha": "9df34699b2a0edf9f9a2235b943c17276e58e06a",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Next.js",
+        "React",
+        "Supabase",
+        "Stripe"
+      ],
+      "filesScanned": 139,
+      "findings": [
+        "warning email-test-sender src/app/api/webhooks/training/route.ts:59 | Emails are sent from Resend's test address (onboarding@resend.dev)",
+        "warning no-account-deletion (project-wide) | Users can't delete their account",
+        "warning no-contact (project-wide) | No contact page or email",
+        "warning no-error-boundary (project-wide) | No friendly error screen",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-rate-limit (project-wide) | No rate limiting on your AI features",
+        "warning no-refund-policy (project-wide) | No refund or cancellation policy",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared",
+        "warning no-terms (project-wide) | No terms of service page"
+      ],
+      "manual": [
+        "backups",
+        "email-dns",
+        "email-real-inbox",
+        "failed-and-cancelled",
+        "know-your-logs",
+        "live-test-purchase",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "server-actions-middleware-only",
+        "spending-limits",
+        "supabase-rls-dashboard",
+        "supabase-smtp",
+        "supabase-storage-dashboard",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "nextjs-postgres-nextauth-tailwindcss-template": {
+      "sha": "fe026711c19ac3ee4589c86a738f59b84e611559",
+      "grade": "B",
+      "score": 88,
+      "stack": [
+        "Next.js",
+        "React",
+        "Drizzle",
+        "NextAuth"
+      ],
+      "filesScanned": 40,
+      "findings": [
+        "warning no-account-deletion (project-wide) | Users can't delete their account",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared",
+        "warning no-terms (project-wide) | No terms of service page"
+      ],
+      "manual": [
+        "backups",
+        "know-your-logs",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "chatbot": {
+      "sha": "a8989b522fa3672a2ae52f053105e40993b36ca1",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Next.js",
+        "React",
+        "Drizzle",
+        "NextAuth",
+        "Vercel AI SDK"
+      ],
+      "filesScanned": 169,
+      "findings": [
+        "warning no-account-deletion (project-wide) | Users can't delete their account",
+        "warning no-error-boundary (project-wide) | No friendly error screen",
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-terms (project-wide) | No terms of service page"
+      ],
+      "manual": [
+        "backups",
+        "know-your-logs",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "spending-limits",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "roomGPT": {
+      "sha": "611398c78da64f1794df2d99018c3d02d3ab0048",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Next.js",
+        "React"
+      ],
+      "filesScanned": 24,
+      "findings": [
+        "warning ai-endpoint-no-auth app/generate/route.ts:15 | Paid API endpoint doesn't check who is calling it (POST /generate)",
+        "warning no-error-boundary (project-wide) | No friendly error screen",
+        "warning no-error-tracking (project-wide) | No error tracking"
+      ],
+      "manual": [
+        "know-your-logs",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "spending-limits",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "llamacoder": {
+      "sha": "5d57b706208d1de6718853e3b18c66e97cda420c",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Next.js",
+        "React",
+        "Prisma"
+      ],
+      "filesScanned": 241,
+      "findings": [
+        "warning ai-endpoint-no-auth app/api/create-chat/route.ts:19 | Paid API endpoint doesn't check who is calling it (POST /api/create-chat)",
+        "warning ai-endpoint-no-auth app/api/generate-chat-title/route.ts:23 | Paid API endpoint doesn't check who is calling it (POST /api/generate-chat-title)",
+        "warning api-write-no-auth app/api/generate-chat-title/route.ts:23 | Endpoint changes data without checking who is calling (POST /api/generate-chat-title)",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-privacy-policy (project-wide) | No privacy policy page"
+      ],
+      "manual": [
+        "backups",
+        "know-your-logs",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "spending-limits",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "nextjs-ollama-llm-ui": {
+      "sha": "79c53f4ab0db3ebe18e9389e56eb639e1371c75f",
+      "grade": "B",
+      "score": 87,
+      "stack": [
+        "Next.js",
+        "React",
+        "Vercel AI SDK"
+      ],
+      "filesScanned": 63,
+      "findings": [
+        "warning ai-endpoint-no-auth src/app/api/chat/route.ts:7 | Paid API endpoint doesn't check who is calling it (POST /api/chat)",
+        "warning no-error-boundary (project-wide) | No friendly error screen",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-rate-limit (project-wide) | No rate limiting on your AI features",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared"
+      ],
+      "manual": [
+        "know-your-logs",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "spending-limits",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "chathn": {
+      "sha": "b5634ae80fe6974e317c7c06eaa9e97a7c02b6b5",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Next.js",
+        "React",
+        "OpenAI",
+        "Vercel AI SDK"
+      ],
+      "filesScanned": 17,
+      "findings": [
+        "warning ai-endpoint-no-auth app/api/chat/route.ts:17 | Paid API endpoint doesn't check who is calling it (POST /api/chat)",
+        "warning no-error-boundary (project-wide) | No friendly error screen",
+        "warning no-error-tracking (project-wide) | No error tracking"
+      ],
+      "manual": [
+        "know-your-logs",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "spending-limits",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "better-chatbot": {
+      "sha": "6f4183566bc48616303cb84055f11f79578c82fe",
+      "grade": "F",
+      "score": 39,
+      "stack": [
+        "Next.js",
+        "React",
+        "Supabase",
+        "Drizzle",
+        "Vercel AI SDK"
+      ],
+      "filesScanned": 1695,
+      "findings": [
+        "critical supabase-rls-missing apps/web/src/lib/db/migrations/pg/0000_past_nebula.sql:1 | 86 Supabase tables without Row Level Security: chat_message, chat_thread, user, mcp_server, account, session and 80 more",
+        "warning ai-endpoint-no-auth apps/web/src/lib/ai/image/generate-image.ts:122 | Paid API endpoint doesn't check who is calling it (apps/web/src/lib/ai/image/generate-image.ts)",
+        "warning hardcoded-localhost apps/web/src/components/local-models/local-models-dialog.tsx:52 | Your app calls localhost in 2 places",
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-rate-limit (project-wide) | No rate limiting on your AI features",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared",
+        "warning no-terms (project-wide) | No terms of service page"
+      ],
+      "manual": [
+        "backups",
+        "email-dns",
+        "email-real-inbox",
+        "know-your-logs",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "spending-limits",
+        "supabase-storage-dashboard",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "big-AGI": {
+      "sha": "066e4cccd7aa008983d7a6925ce216cc6a2b4673",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Next.js",
+        "React",
+        "Prisma"
+      ],
+      "filesScanned": 1458,
+      "findings": [
+        "warning hardcoded-localhost src/modules/llms/vendors/lmstudio/lmstudio.vendor.ts:25 | Your app calls localhost in 4 places",
+        "warning prisma-db-push package.json | Database changes use \"prisma db push\" instead of migrations"
+      ],
+      "manual": [
+        "backups",
+        "cookie-consent",
+        "know-your-logs",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "spending-limits",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "shadcn-admin": {
+      "sha": "140cb95695a54563944eece88b106015e1d71e54",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Vite",
+        "React"
+      ],
+      "filesScanned": 249,
+      "findings": [
+        "warning no-error-tracking (project-wide) | No error tracking"
+      ],
+      "manual": [
+        "know-your-logs",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "uptime-monitor"
+      ]
+    },
+    "lovable-boilerplate": {
+      "sha": "431b055e0a490044e033ba1a506c6152850940a3",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Vite",
+        "React",
+        "Supabase"
+      ],
+      "filesScanned": 90,
+      "findings": [
+        "warning lovable-default-meta index.html:7 | Lovable's default description or preview image is still in place",
+        "warning no-error-boundary (project-wide) | No friendly error screen",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-privacy-policy (project-wide) | No privacy policy page"
+      ],
+      "manual": [
+        "backups",
+        "know-your-logs",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "supabase-rls-dashboard",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "vibesdk": {
+      "sha": "32c9e429cd2712ea5959a89f65ae434162b89229",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Next.js",
+        "Vite",
+        "React",
+        "Hono",
+        "Drizzle",
+        "OpenAI",
+        "Vercel AI SDK"
+      ],
+      "filesScanned": 789,
+      "findings": [
+        "warning hardcoded-localhost container/process-monitor.ts:1229 | Your app calls localhost in 4 places",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared"
+      ],
+      "manual": [
+        "backups",
+        "know-your-logs",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "spending-limits",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "CMSaasStarter": {
+      "sha": "2e61406c0764585031b40e657ebebf50187c8429",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "SvelteKit",
+        "Vite",
+        "Svelte",
+        "Supabase",
+        "Stripe"
+      ],
+      "filesScanned": 95,
+      "findings": [
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-refund-policy (project-wide) | No refund or cancellation policy",
+        "warning no-terms (project-wide) | No terms of service page",
+        "warning stripe-no-webhook (project-wide) | No Stripe webhook found",
+        "warning supabase-storage-open-write supabase/migrations/20240730010101_initial.sql:71 | Supabase Storage policy \"Anyone can upload an avatar.\" lets anyone, even signed-out visitors upload files to the \"avatars\" bucket"
+      ],
+      "manual": [
+        "backups",
+        "email-dns",
+        "email-real-inbox",
+        "failed-and-cancelled",
+        "know-your-logs",
+        "live-test-purchase",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "supabase-smtp",
+        "supabase-storage-dashboard",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "justship": {
+      "sha": "891bd37540aa2fe2866e495a187b0f5b112526f7",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "SvelteKit",
+        "Vite",
+        "Svelte",
+        "Drizzle",
+        "Stripe"
+      ],
+      "filesScanned": 77,
+      "findings": [
+        "warning no-account-deletion (project-wide) | Users can't delete their account",
+        "warning no-contact (project-wide) | No contact page or email",
+        "warning no-refund-policy (project-wide) | No refund or cancellation policy",
+        "warning no-terms (project-wide) | No terms of service page"
+      ],
+      "manual": [
+        "backups",
+        "cookie-consent",
+        "email-dns",
+        "email-real-inbox",
+        "failed-and-cancelled",
+        "know-your-logs",
+        "live-test-purchase",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "swiftmarket-sveltekit": {
+      "sha": "2022ffc92bab9be83fdae361850c35de2b2dff4f",
+      "grade": "B",
+      "score": 85,
+      "stack": [
+        "SvelteKit",
+        "Vite",
+        "Svelte",
+        "Stripe"
+      ],
+      "filesScanned": 40,
+      "findings": [
+        "warning no-contact (project-wide) | No contact page or email",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-refund-policy (project-wide) | No refund or cancellation policy",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared",
+        "warning no-terms (project-wide) | No terms of service page",
+        "warning stripe-no-webhook (project-wide) | No Stripe webhook found"
+      ],
+      "manual": [
+        "failed-and-cancelled",
+        "know-your-logs",
+        "live-test-purchase",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "realworld": {
+      "sha": "df796708040f5200ec572b28ab7f88ecee5794dd",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "SvelteKit",
+        "Vite",
+        "Svelte"
+      ],
+      "filesScanned": 51,
+      "findings": [
+        "warning no-description (project-wide) | No page description",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared"
+      ],
+      "manual": [
+        "know-your-logs",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "bolt.new": {
+      "sha": "eda10b121221b30825a4c16eec5da1fd3eb1eb99",
+      "grade": "B",
+      "score": 86,
+      "stack": [
+        "Remix",
+        "Vite",
+        "React",
+        "Vercel AI SDK"
+      ],
+      "filesScanned": 103,
+      "findings": [
+        "warning ai-endpoint-no-auth app/routes/api.chat.ts:35 | Paid API endpoint doesn't check who is calling it (app/routes/api.chat.ts)",
+        "warning ai-endpoint-no-auth app/routes/api.enhancer.ts:17 | Paid API endpoint doesn't check who is calling it (app/routes/api.enhancer.ts)",
+        "warning no-description (project-wide) | No page description",
+        "warning no-error-boundary (project-wide) | No friendly error screen",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-rate-limit (project-wide) | No rate limiting on your AI features",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared"
+      ],
+      "manual": [
+        "know-your-logs",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "spending-limits",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "bolt.diy": {
+      "sha": "72db5ce846faee4a8b66e68f471635367602a77d",
+      "grade": "F",
+      "score": 39,
+      "stack": [
+        "Vite",
+        "React",
+        "Express",
+        "Vercel AI SDK"
+      ],
+      "filesScanned": 618,
+      "findings": [
+        "critical public-secret-variable app/components/@settings/tabs/github/components/GitHubConnection.tsx:70 | Secret-looking public variable VITE_GITHUB_ACCESS_TOKEN is read in browser code",
+        "critical public-secret-variable app/components/@settings/tabs/gitlab/components/GitLabConnection.tsx:90 | Secret-looking public variable VITE_GITLAB_ACCESS_TOKEN is read in browser code",
+        "critical public-secret-variable app/components/@settings/tabs/netlify/components/NetlifyConnection.tsx:62 | Secret-looking public variable VITE_NETLIFY_ACCESS_TOKEN is read in browser code",
+        "critical public-secret-variable app/components/@settings/tabs/vercel/components/VercelConnection.tsx:30 | Secret-looking public variable VITE_VERCEL_ACCESS_TOKEN is read in browser code",
+        "critical public-secret-variable app/lib/services/connectorActivation.ts:126 | Secret-looking public variable VITE_SUPABASE_ACCESS_TOKEN is read in browser code",
+        "warning ai-endpoint-no-auth app/routes/api.chat.ts:473 | Paid API endpoint doesn't check who is calling it (app/routes/api.chat.ts)",
+        "warning ai-endpoint-no-auth app/routes/api.enhancer.ts:38 | Paid API endpoint doesn't check who is calling it (app/routes/api.enhancer.ts)",
+        "warning ai-endpoint-no-auth app/routes/api.llmcall.ts:108 | Paid API endpoint doesn't check who is calling it (app/routes/api.llmcall.ts)",
+        "warning env-committed .env.production | .env.production is saved in git",
+        "warning hardcoded-localhost app/components/@settings/tabs/mcp/McpTab.tsx:21 | Your app calls localhost in 7 places",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared"
+      ],
+      "manual": [
+        "know-your-logs",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "spending-limits",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "epic-stack": {
+      "sha": "893610db76127fb5a5f1ffa786bee6b050637429",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Vite",
+        "React",
+        "Express",
+        "Prisma"
+      ],
+      "filesScanned": 280,
+      "findings": [
+        "warning no-social-preview (project-wide) | No preview image when your link is shared"
+      ],
+      "manual": [
+        "backups",
+        "email-dns",
+        "email-real-inbox",
+        "know-your-logs",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "remix-blocks": {
+      "sha": "14e622c2a3f029ab0c81a6e20d1d423da9a20c9c",
+      "grade": "B",
+      "score": 88,
+      "stack": [
+        "Remix",
+        "React",
+        "Prisma",
+        "Stripe"
+      ],
+      "filesScanned": 293,
+      "findings": [
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-refund-policy (project-wide) | No refund or cancellation policy",
+        "warning no-terms (project-wide) | No terms of service page",
+        "warning stripe-no-webhook (project-wide) | No Stripe webhook found"
+      ],
+      "manual": [
+        "backups",
+        "email-dns",
+        "email-real-inbox",
+        "failed-and-cancelled",
+        "know-your-logs",
+        "live-test-purchase",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "hackathon-starter": {
+      "sha": "7ead75c76af6b00b0d3262ba2d07c8c422b8c0f9",
+      "grade": "F",
+      "score": 39,
+      "stack": [
+        "Express",
+        "MongoDB",
+        "Stripe"
+      ],
+      "filesScanned": 145,
+      "findings": [
+        "critical env-committed test/.env.test | test/.env.test is saved in git",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-refund-policy (project-wide) | No refund or cancellation policy",
+        "warning stripe-no-webhook (project-wide) | No Stripe webhook found"
+      ],
+      "manual": [
+        "backups",
+        "email-dns",
+        "email-real-inbox",
+        "failed-and-cancelled",
+        "know-your-logs",
+        "live-test-purchase",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "spending-limits",
+        "test-other-users-data",
+        "twilio-geo",
+        "uptime-monitor"
+      ]
+    },
+    "node-express-boilerplate": {
+      "sha": "179ae84efec61b14206d0305d941daed6c6d07f9",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Express",
+        "MongoDB"
+      ],
+      "filesScanned": 68,
+      "findings": [
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-terms (project-wide) | No terms of service page"
+      ],
+      "manual": [
+        "backups",
+        "email-dns",
+        "email-real-inbox",
+        "know-your-logs",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "NodeGoat": {
+      "sha": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8",
+      "grade": "F",
+      "score": 39,
+      "stack": [
+        "Express"
+      ],
+      "filesScanned": 86,
+      "findings": [
+        "critical hardcoded-fallback-secret config/env/all.js:8 | cookieSecret is written directly in your code",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared"
+      ],
+      "manual": [
+        "backups",
+        "know-your-logs",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "react-express-stripe": {
+      "sha": "3a7b04f321f309dba596e1b0d2d25aeb28518061",
+      "grade": "B",
+      "score": 87,
+      "stack": [
+        "React",
+        "Express",
+        "Stripe"
+      ],
+      "filesScanned": 16,
+      "findings": [
+        "warning default-title frontend/public/index.html:22 | Your browser tab still says \"React App\"",
+        "warning no-contact (project-wide) | No contact page or email",
+        "warning no-error-boundary (project-wide) | No friendly error screen",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-refund-policy (project-wide) | No refund or cancellation policy",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared",
+        "warning no-terms (project-wide) | No terms of service page"
+      ],
+      "manual": [
+        "failed-and-cancelled",
+        "know-your-logs",
+        "live-test-purchase",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "juice-shop": {
+      "sha": "c9f99228d9d56afb5f5ca7925376292f7fa44b13",
+      "grade": "F",
+      "score": 39,
+      "stack": [
+        "Express",
+        "Vercel AI SDK"
+      ],
+      "filesScanned": 1005,
+      "findings": [
+        "critical private-key lib/insecurity.ts:21 | Private key is written directly in your code",
+        "warning ai-endpoint-no-auth routes/chat.ts:204 | Paid API endpoint doesn't check who is calling it (routes/chat.ts)",
+        "warning hardcoded-localhost lib/startup/registerWebsocketEvents.ts:19 | Your app calls localhost",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared"
+      ],
+      "manual": [
+        "backups",
+        "know-your-logs",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "spending-limits",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "full-stack-fastapi-template": {
+      "sha": "f8c6c147b12bb1c4d3253cc1b06f8b5ef81b10dd",
+      "grade": "B",
+      "score": 83,
+      "stack": [
+        "Vite",
+        "React",
+        "FastAPI"
+      ],
+      "filesScanned": 205,
+      "findings": [
+        "warning default-favicon frontend/index.html:5 | Your site icon is still the Vite logo",
+        "warning env-committed .env | .env is saved in git",
+        "warning env-committed frontend/.env | frontend/.env is saved in git",
+        "warning no-description (project-wide) | No page description",
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared"
+      ],
+      "manual": [
+        "backups",
+        "email-dns",
+        "email-real-inbox",
+        "know-your-logs",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "SuperSaaSFastAPI": {
+      "sha": "b8dfe7fca31640869b44db06176d01751e05e5e5",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Vite",
+        "Vue",
+        "FastAPI",
+        "Flask"
+      ],
+      "filesScanned": 1107,
+      "findings": [
+        "warning no-description (project-wide) | No page description",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared"
+      ],
+      "manual": [
+        "backups",
+        "know-your-logs",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "ai-template": {
+      "sha": "3a98f05087ae03ce0ae5570bf8ecc0e4def54bda",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Next.js",
+        "React",
+        "FastAPI",
+        "Stripe"
+      ],
+      "filesScanned": 221,
+      "findings": [
+        "warning hardcoded-localhost frontend/src/app/page.tsx:53 | Your app calls localhost",
+        "warning no-contact (project-wide) | No contact page or email",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-refund-policy (project-wide) | No refund or cancellation policy",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared",
+        "warning no-terms (project-wide) | No terms of service page"
+      ],
+      "manual": [
+        "backups",
+        "email-dns",
+        "email-real-inbox",
+        "failed-and-cancelled",
+        "know-your-logs",
+        "live-test-purchase",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "chat-langchain": {
+      "sha": "380c631a980f10a3fece235ef3200c49f75114f8",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Next.js",
+        "React",
+        "Supabase"
+      ],
+      "filesScanned": 178,
+      "findings": [
+        "warning no-account-deletion (project-wide) | Users can't delete their account",
+        "warning no-error-boundary (project-wide) | No friendly error screen",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared"
+      ],
+      "manual": [
+        "backups",
+        "email-dns",
+        "email-real-inbox",
+        "know-your-logs",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "spending-limits",
+        "supabase-rls-dashboard",
+        "supabase-smtp",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "healthchecks": {
+      "sha": "c1039ad23395162c5e2f17d324d8ccdaa60a1d14",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Django"
+      ],
+      "filesScanned": 959,
+      "findings": [
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared"
+      ],
+      "manual": [
+        "backups",
+        "know-your-logs",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "bakerydemo": {
+      "sha": "890285b95dcf980215ab9e9942d64ed2b47c48c3",
+      "grade": "B",
+      "score": 83,
+      "stack": [
+        "Django"
+      ],
+      "filesScanned": 185,
+      "findings": [
+        "warning hardcoded-fallback-secret bakerydemo/settings/base.py:285 | ADMIN_PASSWORD falls back to a value written in your code",
+        "warning hardcoded-fallback-secret bakerydemo/settings/production.py:236 | BASIC_AUTH_PASSWORD falls back to a value written in your code",
+        "warning no-error-tracking (project-wide) | No error tracking"
+      ],
+      "manual": [
+        "know-your-logs",
+        "phone-test",
+        "restrict-google-key",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "Django-SAAS-Boilerplate": {
+      "sha": "913a626f6c34061175797b7bbfa6908721028d34",
+      "grade": "B",
+      "score": 86,
+      "stack": [
+        "Django",
+        "Stripe"
+      ],
+      "filesScanned": 185,
+      "findings": [
+        "warning mass-assignment blog/froms.py:15 | A serializer or form accepts every field of the model (blog/froms.py)",
+        "warning mass-assignment inquiry/forms.py:11 | A serializer or form accepts every field of the model (inquiry/forms.py)",
+        "warning no-contact (project-wide) | No contact page or email",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-refund-policy (project-wide) | No refund or cancellation policy",
+        "warning no-terms (project-wide) | No terms of service page"
+      ],
+      "manual": [
+        "backups",
+        "cookie-consent",
+        "failed-and-cancelled",
+        "know-your-logs",
+        "live-test-purchase",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "django-react-boilerplate": {
+      "sha": "f8d81b0ba6d72a2125a1e2aa985b636cf2c81c5c",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "React",
+        "Django"
+      ],
+      "filesScanned": 64,
+      "findings": [
+        "warning default-title frontend/public/index.html:27 | Your browser tab still says \"React App\"",
+        "warning no-error-boundary (project-wide) | No friendly error screen",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared"
+      ],
+      "manual": [
+        "know-your-logs",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "build-a-saas-app-with-flask": {
+      "sha": "5eecb94a9f2940a49e84b09d2ce239b9b8c430d6",
+      "grade": "A",
+      "score": 100,
+      "stack": [
+        "Flask"
+      ],
+      "filesScanned": 54,
+      "findings": [],
+      "manual": [
+        "separate-keys",
+        "test-other-users-data"
+      ]
+    },
+    "flask-stripe-checkout": {
+      "sha": "ee1ddac68f446887ffb66f3e91f3dd23465ec953",
+      "grade": "B",
+      "score": 87,
+      "stack": [
+        "Flask",
+        "Stripe"
+      ],
+      "filesScanned": 9,
+      "findings": [
+        "warning hardcoded-localhost app.py:35 | Your app calls localhost",
+        "warning no-contact (project-wide) | No contact page or email",
+        "warning no-description (project-wide) | No page description",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-refund-policy (project-wide) | No refund or cancellation policy",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared",
+        "warning no-terms (project-wide) | No terms of service page"
+      ],
+      "manual": [
+        "failed-and-cancelled",
+        "know-your-logs",
+        "live-test-purchase",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "friendlyeats-web": {
+      "sha": "0120c72661751d10374bb6e5a62bf094253f6409",
+      "grade": "B",
+      "score": 89,
+      "stack": [
+        "Next.js",
+        "Vite",
+        "React",
+        "Firebase"
+      ],
+      "filesScanned": 152,
+      "findings": [
+        "warning no-account-deletion (project-wide) | Users can't delete their account",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared",
+        "warning no-terms (project-wide) | No terms of service page"
+      ],
+      "manual": [
+        "backups",
+        "know-your-logs",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "codelab-friendlychat-web": {
+      "sha": "967c2c0a05f8fad03cb1f9672b82d85d7d2e7050",
+      "grade": "F",
+      "score": 39,
+      "stack": [
+        "Vite",
+        "Firebase"
+      ],
+      "filesScanned": 174,
+      "findings": [
+        "critical firebase-open-rules angularfire-start/firestore.rules:6 | Firebase rules let anyone write to your database",
+        "critical firebase-open-rules appcheck-start/firestore.rules:23 | Firebase rules let anyone write to your database",
+        "critical firebase-open-rules appcheck/firestore.rules:23 | Firebase rules let anyone write to your database",
+        "critical firebase-open-rules cloud-functions-start/firestore.rules:25 | Firebase rules let anyone write to your database",
+        "critical firebase-open-rules cloud-functions/firestore.rules:23 | Firebase rules let anyone write to your database",
+        "critical firebase-open-rules performance-monitoring-start/firestore.rules:25 | Firebase rules let anyone write to your database",
+        "critical firebase-open-rules performance-monitoring/firestore.rules:25 | Firebase rules let anyone write to your database",
+        "critical firebase-open-rules web/firestore.rules:23 | Firebase rules let anyone write to your database",
+        "warning no-account-deletion (project-wide) | Users can't delete their account",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared",
+        "warning no-terms (project-wide) | No terms of service page"
+      ],
+      "manual": [
+        "backups",
+        "know-your-logs",
+        "not-found-page",
+        "phone-test",
+        "restrict-google-key",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "react-firebase-starter": {
+      "sha": "69328e57cbc832c87b9cce9a9955fa21515545de",
+      "grade": "F",
+      "score": 39,
+      "stack": [
+        "React",
+        "Express"
+      ],
+      "filesScanned": 130,
+      "findings": [
+        "critical env-committed .env | .env is saved in git",
+        "warning env-committed .env.production | .env.production is saved in git",
+        "warning env-committed .env.test | .env.test is saved in git",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared"
+      ],
+      "manual": [
+        "backups",
+        "cookie-consent",
+        "know-your-logs",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    },
+    "checkout-single-subscription": {
+      "sha": "19f81b6717c152cfa30911d16604fc7e6edfeefe",
+      "grade": "B",
+      "score": 87,
+      "stack": [
+        "Next.js",
+        "React",
+        "Express",
+        "Flask",
+        "Stripe"
+      ],
+      "filesScanned": 65,
+      "findings": [
+        "warning hardcoded-localhost server/ruby/config_helper.rb:115 | Your app calls localhost in 3 places",
+        "warning no-contact (project-wide) | No contact page or email",
+        "warning no-error-boundary (project-wide) | No friendly error screen",
+        "warning no-error-tracking (project-wide) | No error tracking",
+        "warning no-privacy-policy (project-wide) | No privacy policy page",
+        "warning no-refund-policy (project-wide) | No refund or cancellation policy",
+        "warning no-social-preview (project-wide) | No preview image when your link is shared",
+        "warning no-terms (project-wide) | No terms of service page"
+      ],
+      "manual": [
+        "failed-and-cancelled",
+        "know-your-logs",
+        "live-test-purchase",
+        "not-found-page",
+        "phone-test",
+        "robots-sitemap",
+        "separate-keys",
+        "test-other-users-data",
+        "uptime-monitor"
+      ]
+    }
+  },
+  "note": "Findings Launch Doctor reports on the apps in scripts/corpus.json. Rewrite with: node scripts/corpus.mjs snapshot. Compare with: node scripts/corpus.mjs diff."
+}

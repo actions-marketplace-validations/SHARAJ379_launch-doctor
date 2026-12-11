@@ -1,0 +1,55 @@
+{
+  "app": "full-stack-fastapi-template",
+  "labelled": "2026-12-06, by reading the code at the pinned commit in scripts/corpus.json",
+  "findings": [
+    {
+      "rule": "env-committed",
+      "label": "real",
+      "file": ".env",
+      "note": "Committed .env with \"changethis\" placeholders (a warning)."
+    },
+    {
+      "rule": "env-committed",
+      "label": "real",
+      "file": "frontend/.env",
+      "note": "Committed frontend/.env (a warning)."
+    },
+    {
+      "rule": "api-write-no-auth",
+      "label": "unsure",
+      "file": "backend/app/api/routes/private.py",
+      "lines": [
+        20,
+        30
+      ],
+      "note": "POST /private/users/ creates users with no sign-in check, but the router is only mounted when FASTAPI_ENV == \"development\" (backend/app/api/main.py:13)."
+    },
+    {
+      "rule": "no-privacy-policy",
+      "label": "real",
+      "note": "No privacy page."
+    },
+    {
+      "rule": "default-favicon",
+      "label": "real",
+      "file": "frontend/index.html",
+      "lines": [
+        5,
+        5
+      ],
+      "note": "frontend/index.html links /vite.svg."
+    },
+    {
+      "rule": "no-description",
+      "label": "real",
+      "note": "No meta description in frontend/index.html."
+    },
+    {
+      "rule": "no-social-preview",
+      "label": "real",
+      "note": "No og:image."
+    }
+  ],
+  "misses": [],
+  "outOfScope": []
+}

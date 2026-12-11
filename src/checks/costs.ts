@@ -1,9 +1,20 @@
 import { AUTH_CHECK_RE } from '../detect.js';
 import type { ProjectContext, SourceFile } from '../project.js';
-import { authIsUsed, evidenceOf, handlersOf, matcherCovers, type RouteHandler } from '../routes.js';
+import { authIsUsed, evidenceOf, handlersOf, matcherCovers, type RouteHandler, withoutImports } from '../routes.js';
 import type { Check } from '../types.js';
 import { lineTextAt, uniqueBy } from '../util.js';
-import { appCode, at, clientCode, emptyOutput, isRouteLike, notApplicable, serverCode, where } from './common.js';
+import {
+  appCode,
+  at,
+  clientCode,
+  emptyOutput,
+  isRouteLike,
+  middlewareSources,
+  notApplicable,
+  noteCut,
+  serverCode,
+  where,
+} from './common.js';
 
 const AI_PACKAGES = [
   'openai',
@@ -28,13 +39,35 @@ const AI_PACKAGES = [
 
 /** SDKs that need a secret key, so they must never run in the browser. */
 const BROWSER_FORBIDDEN_IMPORT =
-  /(?:\bfrom\s*|\brequire\s*\(\s*|\bimport\s*\(\s*)["'](?:npm:)?(openai|@anthropic-ai\/sdk|@google\/generative-ai|@google\/genai|groq-sdk|@mistralai\/mistralai|replicate|cohere-ai|together-ai|twilio)(?:[@/][^"']*)?["']/;
+  /(?:\bfrom\s*|\brequire\s*\(\s*|\bimport\s*\(\s*)["'](?:npm:)?(openai|@anthropic-ai\/sdk|@google\/generative-ai|@google\/genai|groq-sdk|@mistralai\/mistralai|replicate|cohere-ai|together-ai|twilio)((?:[@/][^"']*)?)["']/;
+
+/**
+ * "together-ai/lib/ChatCompletionStream.mjs" is a helper for reading a stream your own server sends, not the
+ * client that holds the key. A deep import counts only when it is the package's index file.
+ */
+const isHelperSubpath = (sub: string | undefined) =>
+  !!sub && sub.startsWith('/') && !/^\/index(?:\.[cm]?js)?$/.test(sub);
 
 const AI_DIRECT_URL =
   /api\.openai\.com|api\.anthropic\.com|generativelanguage\.googleapis\.com|api\.groq\.com|openrouter\.ai\/api|api\.mistral\.ai|api\.deepseek\.com|api\.replicate\.com|api\.elevenlabs\.io|api\.together\.xyz/;
 
 const AI_CALL =
-  /\.chat\.completions\.create\s*\(|\.responses\.create\s*\(|\.messages\.(?:create|stream)\s*\(|\b(?:generateText|streamText|generateObject|streamObject)\s*\(|\.generateContent(?:Stream)?\s*\(|\.images\.generate\s*\(|\.audio\.speech\.create\s*\(/;
+  /\breplicate\.(?:run|stream|predictions\.create)\s*\(|\bfetch\s*\(\s*["'`]https:\/\/(?:api\.openai\.com|api\.anthropic\.com|generativelanguage\.googleapis\.com|api\.groq\.com|openrouter\.ai\/api|api\.mistral\.ai|api\.deepseek\.com|api\.replicate\.com|api\.elevenlabs\.io|api\.together\.xyz)|\.chat\.completions\.(?:create|parse|stream)\s*\(|\.responses\.(?:create|parse|stream)\s*\(|\.completions\.create\s*\(|\.embeddings\.create\s*\(|\.messages\.(?:create|stream)\s*\(|\b(?:generateText|streamText|generateObject|streamObject)\s*\(|\.generateContent(?:Stream)?\s*\(|\.images\.(?:generate|edit|createVariation|create_variation)\s*\(|\.audio\.(?:speech\.create|transcriptions\.create|translations\.create)\s*\(|\bopenai\.(?:ChatCompletion|Completion|Embedding|Image)\.a?create\s*\(/;
+
+/** Does a handler call a paid AI API: through an SDK, or by requesting a provider's address? */
+function callsAI(calls: string, scope: string): boolean {
+  if (AI_CALL.test(calls)) return true;
+  if (!/\b(?:fetch|axios(?:\.post)?)\s*\(/.test(calls)) return false;
+  if (AI_DIRECT_URL.test(calls)) return true;
+  // The address may be a constant next to the handler.
+  return [...scope.matchAll(/\bconst\s+(\w{1,60})\s*=\s*["'`]([^"'`\n]{1,200})/g)].some(
+    (m) => AI_DIRECT_URL.test(m[2]!) && new RegExp(`\\b${m[1]}\\b`).test(calls),
+  );
+}
+
+/** Python spells some AI imports and calls differently from the package names. */
+const PY_AI =
+  /^[ \t]*(?:from[ \t]+google[ \t]+import[ \t]+genai\b|(?:from|import)[ \t]+(?:google\.generativeai|google\.genai|openai|anthropic|litellm|replicate|mistralai|cohere|groq|langchain_(?:openai|anthropic|google_genai))\b)|\.generate_content\s*\(/m;
 
 const RATE_LIMIT_PACKAGES = [
   '@upstash/ratelimit',
@@ -78,14 +111,14 @@ function rateLimitLibrary(ctx: ProjectContext): string {
 }
 
 /** Code in a middleware file that actually turns away signed-out requests. */
-const MIDDLEWARE_BLOCKS =
+export const MIDDLEWARE_BLOCKS =
   /\.protect\s*\(|status\s*:\s*401|NextResponse\.redirect\s*\(|\bredirect\s*\([^)]*["'`][^"'`]*\/(?:login|sign-?in)\b/i;
 
 /**
  * The strings in `matcher: "..."` or `matcher: ["...", "..."]`, or null if there is no matcher.
  * Read string by string, because matcher patterns often contain "]" themselves.
  */
-function matcherEntries(content: string): string[] | null {
+export function matcherEntries(content: string): string[] | null {
   const start = /matcher\s*:\s*/.exec(content);
   if (!start) return null;
   let i = start.index + start[0].length;
@@ -123,9 +156,7 @@ export function middlewareBlocksApi(f: SourceFile, code = f.content): boolean {
 
 /** Does a middleware file with this kind of code run on the handler's URL path? */
 function middlewareCovers(ctx: ProjectContext, h: RouteHandler, pattern: RegExp): boolean {
-  return ctx.files.some((f) => {
-    if (!/(^|\/)(?:src\/)?(middleware|proxy)\.(t|j)s$/.test(f.path)) return false;
-    const code = ctx.codeOf(f);
+  return middlewareSources(ctx).some(({ code }) => {
     if (!pattern.test(code)) return false;
     return matcherCovers(matcherEntries(code), h.urlPath) !== false;
   });
@@ -137,8 +168,13 @@ export const costsCheck: Check = {
   weight: 2,
   ids: ['ai-in-browser', 'ai-endpoint-no-auth', 'no-rate-limit', 'spending-limits', 'twilio-geo'],
   run(ctx) {
-    const usesAI = ctx.usesAny(AI_PACKAGES) || ctx.find(AI_DIRECT_URL, appCode, 1).length > 0;
-    const usesTwilio = ctx.uses('twilio');
+    // A package listed but never imported or called costs nothing.
+    const usesAI =
+      AI_PACKAGES.some((p) => ctx.imported(p)) ||
+      ctx.find(AI_DIRECT_URL, appCode, 1).length > 0 ||
+      ctx.findCode(AI_CALL, appCode, 1).length > 0 ||
+      ctx.findCode(PY_AI, appCode, 1).length > 0;
+    const usesTwilio = ctx.imported('twilio');
     if (!usesAI && !usesTwilio) return notApplicable('No paid AI or SMS APIs found');
     const out = emptyOutput();
     const client = clientCode(ctx);
@@ -148,7 +184,8 @@ export const costsCheck: Check = {
     // "import type" is removed at build time, so it never reaches the browser.
     const realImports = ctx
       .find(BROWSER_FORBIDDEN_IMPORT, client)
-      .filter((m) => !/^\s*(?:import|export)\s+type\b/.test(lineTextAt(m.file.content, m.index)));
+      .filter((m) => !/^\s*(?:import|export)\s+type\b/.test(lineTextAt(m.file.content, m.index)))
+      .filter((m) => !isHelperSubpath(m.match[2]));
     const browserHits = uniqueBy(
       [...realImports, ...ctx.find(AI_DIRECT_URL, client), ...ctx.find(/dangerouslyAllowBrowser\s*:\s*true/, appCode)],
       (m) => m.file.path,
@@ -158,6 +195,12 @@ export const costsCheck: Check = {
         id: 'ai-in-browser',
         severity: 'critical',
         title: `A paid ${/twilio/i.test(m.match[0]) ? 'SMS' : 'AI'} API is called straight from the browser`,
+        display: {
+          title: /twilio/i.test(m.match[0])
+            ? 'Anyone can send texts on your bill: an SMS API is called from the browser'
+            : 'Anyone can run up your AI bill: a paid AI API is called from the browser',
+          reason: 'the API key has to be in the browser too',
+        },
         why: 'For that to work, your secret API key has to be in the browser too, so anyone can copy it and run up your bill. Bots scan websites for exactly this.',
         location: at(m),
         fixPrompt:
@@ -168,15 +211,24 @@ export const costsCheck: Check = {
           `Then remind me to rotate the old key, because it has been public.`,
       });
     }
+    noteCut(
+      out,
+      'ai-in-browser',
+      3,
+      browserHits.map((m) => where(at(m))),
+    );
     if (!browserHits.length) out.passed.push('Paid AI APIs are only called from your server');
 
     // 2. AI endpoints that anyone can call
-    const middlewareProtects = ctx.files.some((f) => middlewareBlocksApi(f, ctx.codeOf(f)));
+    const middlewareProtects = middlewareSources(ctx).some((m) => middlewareBlocksApi(m.file, m.code));
     // Route files with exported handlers are judged one handler at a time (what the handler itself,
     // or the local modules it imports, does). Everything else keeps the older whole-file check.
     const handlers = ctx.files.filter((f) => server(f) && isRouteLike(f)).flatMap((f) => handlersOf(ctx, f));
     const analysed = new Set(handlers.map((h) => h.file.path));
-    const aiHandlers = handlers.filter((h) => AI_CALL.test(evidenceOf(ctx, h).calls));
+    const aiHandlers = handlers.filter((h) => {
+      const { calls, scope } = evidenceOf(ctx, h);
+      return callsAI(calls, scope);
+    });
     const unprotectedHandlers = aiHandlers.filter(
       (h) => !authIsUsed(AUTH_CHECK_RE, evidenceOf(ctx, h)) && !middlewareCovers(ctx, h, MIDDLEWARE_BLOCKS),
     );
@@ -184,7 +236,9 @@ export const costsCheck: Check = {
       ctx.find(AI_CALL, (f) => server(f) && isRouteLike(f) && !analysed.has(f.path)),
       (m) => m.file.path,
     );
-    const unprotected = middlewareProtects ? [] : aiRoutes.filter((m) => !AUTH_CHECK_RE.test(ctx.codeOf(m.file)));
+    const unprotected = middlewareProtects
+      ? []
+      : aiRoutes.filter((m) => !AUTH_CHECK_RE.test(withoutImports(ctx.codeOf(m.file))));
     for (const m of unprotected.slice(0, 3)) {
       out.findings.push({
         id: 'ai-endpoint-no-auth',
@@ -210,6 +264,12 @@ export const costsCheck: Check = {
           `using the auth system my app already has (checking the result, not just calling it). Also cap the size of the input and set a max tokens / max output limit on the AI call.`,
       });
     }
+    noteCut(out, 'ai-endpoint-no-auth', Math.min(3, unprotected.length) + Math.min(3, unprotectedHandlers.length), [
+      ...unprotected.slice(0, 3).map((m) => where(at(m))),
+      ...unprotectedHandlers.slice(0, 3).map((h) => h.file.path),
+      ...unprotected.slice(3).map((m) => where(at(m))),
+      ...unprotectedHandlers.slice(3).map((h) => `${h.method} ${h.urlPath ?? h.file.path}`),
+    ]);
     if ((aiRoutes.length || aiHandlers.length) && !unprotected.length && !unprotectedHandlers.length)
       out.passed.push('AI endpoints check who is calling');
 

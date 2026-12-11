@@ -114,7 +114,10 @@ test('Supabase: reports tables that return rows to the anon key, never the rows'
       return undefined;
     },
     async (url) => {
-      const report = await runLiveScan(url, { fetch: fakeFetch });
+      // Every host is resolved and checked before a request, and this project name is made up, so it gets a
+      // made-up public address instead of a real DNS lookup. The local site is an IP address and needs none.
+      const lookup = async () => [{ address: '93.184.215.14', family: 4 }];
+      const report = await runLiveScan(url, { fetch: fakeFetch, lookup });
       const ids = found(report);
       assert.ok(ids.includes('live-supabase-open-table'));
       assert.ok(ids.includes('live-supabase-service-role'));
@@ -127,7 +130,7 @@ test('Supabase: reports tables that return rows to the anon key, never the rows'
       );
       assert.ok(calls.every((c) => c.startsWith('GET ')));
 
-      const skipped = await runLiveScan(url, { fetch: fakeFetch, skipDatabase: true });
+      const skipped = await runLiveScan(url, { fetch: fakeFetch, lookup, skipDatabase: true });
       assert.ok(!found(skipped).includes('live-supabase-open-table'));
     },
   );

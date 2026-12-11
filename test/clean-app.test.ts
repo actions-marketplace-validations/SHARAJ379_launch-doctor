@@ -44,6 +44,7 @@ const files: Record<string, string> = {
     "import Stripe from 'stripe';\nconst stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);\nexport async function POST(req: Request) {\n  const body = await req.text();\n  const event = stripe.webhooks.constructEvent(body, req.headers.get('stripe-signature')!, process.env.STRIPE_WEBHOOK_SECRET!);\n  if (event.type === 'checkout.session.completed') {}\n  return new Response('ok');\n}\n",
   'app/api/chat/route.ts':
     "import OpenAI from 'openai';\nimport { Ratelimit } from '@upstash/ratelimit';\nimport { createServerClient } from '@supabase/ssr';\nconst openai = new OpenAI();\nconst limiter = new Ratelimit({} as any);\nexport async function POST(req: Request) {\n  const supabase = createServerClient('', '', { cookies: {} as any });\n  const { data: { user } } = await supabase.auth.getUser();\n  if (!user) return new Response('no', { status: 401 });\n  await limiter.limit(user.id);\n  const r = await openai.chat.completions.create({ model: 'gpt-5', messages: [], max_tokens: 500 });\n  return Response.json(r);\n}\n",
+  'sentry.client.config.ts': "import * as Sentry from '@sentry/nextjs';\nSentry.init({});\n",
   'lib/email.ts':
     "import { Resend } from 'resend';\nconst resend = new Resend(process.env.RESEND_API_KEY);\nexport const send = (to: string) => resend.emails.send({ from: 'Acme <hello@acme-notes.app>', to, subject: 'Welcome', html: '' });\n",
   'supabase/migrations/001_init.sql':
@@ -55,7 +56,7 @@ test('a well-prepared app has no critical issues and no warnings', async () => {
   assert.deepEqual(ids(report), [], `unexpected findings: ${ids(report).join(', ')}`);
   assert.equal(report.counts.critical, 0);
   assert.equal(report.grade, 'A');
-  assert.match(report.verdict, /ready to launch/);
+  assert.equal(report.verdict, 'Nice work: no problems found in what this scan checked');
 });
 
 test('passed checks are reported so people see what they got right', async () => {

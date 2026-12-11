@@ -1,3 +1,4 @@
+import { isTestPath, type ProjectContext } from '../project.js';
 import type { Check } from '../types.js';
 import { appCode, emptyOutput, notApplicable } from './common.js';
 
@@ -36,6 +37,25 @@ const TRACKERS: [string, string][] = [
   ['posthog-react-native', 'PostHog'],
 ];
 
+/** A tracker started without an import: a script tag, or a snippet that calls its init. */
+const STARTED =
+  /\b(?:Sentry|posthog|Rollbar|LogRocket|datadogRum|datadogLogs|TrackJS)\.init\s*\(|\bBugsnag\.start\s*\(|browser\.sentry-cdn\.com|js\.sentry-cdn\.com/;
+
+/** The tracker the code imports, starts (a script such as "node -r dd-trace/init") or configures (an Expo plugin). */
+function trackerInUse(ctx: ProjectContext): string | undefined {
+  const configured = (pkg: string) =>
+    ctx.scripts.some((s) => s.includes(pkg)) ||
+    ctx.files.some((f) => /(^|\/)app\.(?:json|config\.[cm]?[jt]s)$/.test(f.path) && f.content.includes(pkg));
+  const found = TRACKERS.find(([pkg]) => ctx.imported(pkg) || configured(pkg))?.[1];
+  if (found) return found;
+  const started = ctx.find(
+    STARTED,
+    (f) => !isTestPath(f.path) && /\.(?:[cm]?[jt]sx?|html?|vue|svelte|astro)$/.test(f.path),
+    1,
+  )[0];
+  return started ? (TRACKERS.find(([pkg]) => ctx.uses(pkg))?.[1] ?? 'a script in your pages') : undefined;
+}
+
 export const monitoringCheck: Check = {
   id: 'monitoring',
   name: 'Errors & monitoring',
@@ -47,7 +67,8 @@ export const monitoringCheck: Check = {
     // An app with no website: crash reports and store dashboards matter, uptime pages don't.
     const mobileOnly = ctx.isMobileApp && !ctx.isWebApp;
 
-    const tracker = TRACKERS.find(([pkg]) => ctx.uses(pkg))?.[1];
+    const tracker = trackerInUse(ctx);
+    const listed = TRACKERS.find(([pkg]) => ctx.uses(pkg))?.[1];
     if (tracker) {
       out.passed.push(`Error tracking is set up (${tracker})`);
     } else {
@@ -59,7 +80,9 @@ export const monitoringCheck: Check = {
           (mobileOnly
             ? "When your app crashes on someone's phone, you won't know unless they leave a one-star review. Most people just uninstall. "
             : "When your app breaks for a user, you won't know unless they bother to tell you. Most people don't — they just leave. ") +
-          'We looked for an error tracker (Sentry, PostHog, Bugsnag, Rollbar, Datadog and others) in your dependencies and found none.',
+          (listed
+            ? `${listed} is in your dependencies, but nothing in your code imports or starts it.`
+            : 'We looked for code that uses an error tracker (Sentry, PostHog, Bugsnag, Rollbar, Datadog and others) and found none.'),
         fixPrompt: mobileOnly
           ? 'Add crash reporting to my React Native / Expo app with Sentry (@sentry/react-native; for Expo, add its config plugin in app.json). ' +
             'Upload source maps during the build (EAS Build or the native build) so stack traces point at my code, keep the DSN in config, ' +
@@ -72,15 +95,19 @@ export const monitoringCheck: Check = {
     // Friendly crash screen instead of a blank white page
     if (ctx.uses('react') || ctx.uses('next')) {
       const nextAppRouter = ctx.hasPath(/(^|\/)app\/(?:.*\/)?page\.(?:t|j)sx?$/);
+      // A boundary written by hand counts in any framework: a class with componentDidCatch, react-error-boundary,
+      // Remix / React Router's exported ErrorBoundary, or a router's errorElement / errorComponent.
+      const handWritten =
+        ctx.uses('react-error-boundary') ||
+        ctx.findCode(/ErrorBoundary|componentDidCatch|errorElement\s*[:=]|errorComponent\s*[:=]/, appCode, 1).length >
+          0;
       let hasBoundary: boolean;
       if (nextAppRouter) {
-        hasBoundary = ctx.hasPath(/(^|\/)app\/(?:.*\/)?(?:error|global-error)\.(?:t|j)sx?$/);
+        hasBoundary = ctx.hasPath(/(^|\/)app\/(?:.*\/)?(?:error|global-error)\.(?:t|j)sx?$/) || handWritten;
       } else if (ctx.uses('next')) {
-        hasBoundary = ctx.hasPath(/(^|\/)pages\/(?:_error|500)\.(?:t|j)sx?$/);
+        hasBoundary = ctx.hasPath(/(^|\/)pages\/(?:_error|500)\.(?:t|j)sx?$/) || handWritten;
       } else {
-        hasBoundary =
-          ctx.uses('react-error-boundary') ||
-          ctx.findCode(/ErrorBoundary|componentDidCatch|errorElement\s*[:=]/, appCode, 1).length > 0;
+        hasBoundary = handWritten;
       }
       if (hasBoundary) {
         out.passed.push('Crashes show an error screen instead of a blank page');

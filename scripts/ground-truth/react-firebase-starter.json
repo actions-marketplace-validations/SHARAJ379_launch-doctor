@@ -1,0 +1,36 @@
+{
+  "app": "react-firebase-starter",
+  "labelled": "2026-12-06, by reading the code at the pinned commit in scripts/corpus.json",
+  "findings": [
+    {
+      "rule": "env-committed",
+      "label": "real",
+      "file": ".env",
+      "note": "The committed .env holds a GCP API key and a service-account JSON with a private key."
+    },
+    {
+      "rule": "env-committed",
+      "label": "real",
+      "file": ".env.production",
+      "note": "Committed .env.production (placeholders: a warning)."
+    },
+    {
+      "rule": "env-committed",
+      "label": "real",
+      "file": ".env.test",
+      "note": "Committed .env.test (a warning)."
+    },
+    {
+      "rule": "no-error-tracking",
+      "label": "real",
+      "note": "No error-tracking library (Sentry, Bugsnag, Rollbar, ...) in any manifest."
+    },
+    {
+      "rule": "no-social-preview",
+      "label": "real",
+      "note": "No og:image."
+    }
+  ],
+  "misses": [],
+  "outOfScope": []
+}

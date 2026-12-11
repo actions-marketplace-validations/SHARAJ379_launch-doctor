@@ -1,14 +1,25 @@
-import { execFileSync } from 'node:child_process';
-import { type Dirent, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { type Dirent, existsSync, lstatSync, readdirSync, readFileSync, type Stats, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { stripComments } from './comments.js';
-import type { Options } from './types.js';
+import { decodeText } from './decode.js';
+import { git, gitStatus, SAFE_DIFF } from './git.js';
+import { compileIgnore, type IgnoreRule, matchesGitignore, matchesIgnore } from './ignore.js';
+import { type NotReadEntry, partlyReadLanguage, unreadLanguage } from './not-read.js';
+import { entryKind, readRegularFile } from './safe-fs.js';
+import type { Options, ScanCoverage } from './types.js';
+
+/** Largest .launchdoctorignore or baseline file read; anything bigger is treated as missing. */
+export const CONFIG_FILE_MAX_BYTES = 16 * 1024 * 1024;
+/** Lines of .launchdoctorignore used; the rest are skipped and the report says so. */
+export const MAX_IGNORE_LINES = 1000;
 
 export interface SourceFile {
   /** Path relative to the project root, always with forward slashes. */
   path: string;
   content: string;
+  /** Stored as UTF-16 (git itself cannot read a .gitignore like that). */
+  utf16?: true;
 }
 
 export interface Match {
@@ -55,8 +66,30 @@ const CODE_EXT = new Set([
   '.go',
 ]);
 
+/** Server-side page templates. Read as text so the meta tags in them count; they are not code files. */
+const TEMPLATE_EXT = new Set([
+  '.pug',
+  '.jade',
+  '.ejs',
+  '.hbs',
+  '.handlebars',
+  '.njk',
+  '.liquid',
+  '.twig',
+  '.erb',
+  '.jinja',
+  '.j2',
+]);
+
+/** A server-side page template (Pug, EJS, Handlebars and others). */
+export function isTemplateFile(file: SourceFile | string): boolean {
+  const p = typeof file === 'string' ? file : file.path;
+  return TEMPLATE_EXT.has(extname(p).toLowerCase());
+}
+
 const TEXT_EXT = new Set([
   ...CODE_EXT,
+  ...TEMPLATE_EXT,
   '.json',
   '.toml',
   '.yaml',
@@ -91,8 +124,15 @@ const SKIP_FILES = new Set([
   '.launchdoctor-baseline.json',
 ]);
 
-const MAX_FILES = 20_000;
-const MAX_FILE_SIZE = 1_000_000;
+export const MAX_FILES = 20_000;
+export const MAX_FILE_SIZE = 1_000_000;
+/** Total size of the text files read in one scan (128 MB). Past it, the rest are skipped and the report says so. */
+export const MAX_TOTAL_BYTES = 128 * 1024 * 1024;
+
+/** Built bundles are bigger than source files; past this they are listed as not checked. */
+const MAX_ASSET_SIZE = 5_000_000;
+const BUILD_OUTPUT = new Set(['build', 'dist', 'out', 'vendor']);
+const inPublic = (relPath: string) => /(^|\/)public(\/|$)/.test(relPath);
 
 export function isCodeFile(file: SourceFile | string): boolean {
   const p = typeof file === 'string' ? file : file.path;
@@ -105,7 +145,10 @@ export function isEnvPath(p: string): boolean {
 }
 
 export function isExampleEnvPath(p: string): boolean {
-  return isEnvPath(p) && /(example|sample|template|defaults|dist|schema|tpl)$/i.test(basename(p));
+  // .env.example, .env.sample, and .example.env (the word can come before or after "env")
+  return (
+    isEnvPath(p) && /(?:^|[._-])(?:example|sample|template|defaults?|dist|schema|tpl)(?:[._-]|$)/i.test(basename(p))
+  );
 }
 
 export function isRealEnvPath(p: string): boolean {
@@ -178,6 +221,9 @@ const FRONTEND_PACKAGES = [
   'lit',
 ];
 
+/** Server frameworks: a command-line tool that depends on one may well be serving a website. */
+const SERVER_FRAMEWORKS = ['express', 'fastify', 'hono', '@hono/node-server', 'koa', '@nestjs/core', '@hapi/hapi'];
+
 /** Turn an import specifier into a package name ("@scope/pkg/sub@1" -> "@scope/pkg"). */
 export function packageNameOf(spec: string): string | null {
   let s = spec
@@ -192,7 +238,9 @@ export function packageNameOf(spec: string): string | null {
   return s || null;
 }
 
-const IMPORT_RE = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|^\s*import\s+)["']([^"'\n]+)["']/gm;
+// "^[ \t]*import", not "^\s*import": with the m flag, \s* ran across every following newline from each line start,
+// so a file of blank lines took quadratic time (100 KB of newlines hung the scan).
+const IMPORT_RE = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|^[ \t]*import\s+)["']([^"'\n]+)["']/gm;
 const PY_IMPORT_RE = /^[ \t]*(?:from|import)[ \t]+([A-Za-z_][\w.]*)/gm;
 
 /** Python package/module names mapped to the npm names the checks look for. */
@@ -233,6 +281,10 @@ const PY_ALIASES: Record<string, string> = {
   'flask-limiter': 'limiter',
   slowapi: 'limiter',
   'django-ratelimit': 'limiter',
+  jwt: 'pyjwt',
+  pyjwt: 'pyjwt',
+  jose: 'python-jose',
+  'python-jose': 'python-jose',
 };
 
 function pythonDep(name: string): string | null {
@@ -251,6 +303,26 @@ export class ProjectContext {
   /** Text files we read. */
   readonly files: SourceFile[] = [];
   truncated = false;
+  /** Did the scan stop reading files because MAX_TOTAL_BYTES were read? */
+  byteLimitReached = false;
+  private bytesRead = 0;
+  /** What the walk did not read, by reason (for Report.coverage). */
+  private readonly skipCounts = {
+    tooLarge: 0,
+    notText: 0,
+    special: 0,
+    ignoredByFile: 0,
+    pastByteLimit: 0,
+    unreadable: 0,
+  };
+  /** Built JavaScript under public/: served to visitors, so searched for keys and nothing else. */
+  readonly builtAssets: SourceFile[] = [];
+  /** Paths that were not (fully) looked at, for Report.notRead. */
+  readonly notRead: NotReadEntry[] = [];
+  /** Folders the walk listed, to notice ones that are deleted while the scan runs. */
+  private readonly walked: string[] = [];
+  /** The names of folders the walk did not enter (dependencies, build output, hidden folders). */
+  private readonly foldersLeftOut: string[] = [];
   /** Folders left out because they are separate git repositories (they have their own .git folder). */
   readonly nestedRepos: string[] = [];
   readonly deps = new Set<string>();
@@ -267,21 +339,28 @@ export class ProjectContext {
   readonly isMobileApp: boolean;
   /** Every package.json folder ("" for the root), and whether it is a mobile app. */
   private readonly packageDirs: { dir: string; mobile: boolean }[] = [];
+  /** Does the root package.json declare a "bin" (is this a command-line tool)? */
+  private rootIsCli = false;
   /** Finding / checklist ids silenced in .launchdoctorignore. */
   readonly ignoredIds = new Set<string>();
-  private ignoredPathRules = '';
+  /** Lines of .launchdoctorignore past the first MAX_IGNORE_LINES, which were not used. */
+  ignoreLinesSkipped = 0;
+  private ignoredPathRules: IgnoreRule[] = [];
   private readonly tracked: Set<string> | null;
   private readonly byPath = new Map<string, SourceFile>();
   private readonly clientCache = new Map<string, boolean>();
   private readonly lineStarts = new Map<string, number[]>();
   private readonly codeCache = new Map<string, string>();
+  private readonly addedCache = new Map<string, Set<number> | 'all'>();
 
   private readonly maxFiles: number;
+  private readonly maxBytes: number;
 
   constructor(root: string, options: Options = {}) {
     this.root = resolve(root);
     this.options = options;
     this.maxFiles = options.maxFiles ?? MAX_FILES;
+    this.maxBytes = options.maxBytes ?? MAX_TOTAL_BYTES;
     // Known before the walk, so folders that are separate git repositories can be left out.
     this.gitRoot = options.useGit === false ? null : findGitRoot(this.root);
     this.readIgnoreFile();
@@ -322,12 +401,17 @@ export class ProjectContext {
     const indexHtml = this.paths.some((p) => /^(?:public\/)?index\.html?$/i.test(p));
     // HTML under docs/ (and coverage/, node_modules/, which are never read) doesn't make a project a website.
     // A React Native app uses react too, and its server folder is the app's backend, not a website.
+    // A command-line tool (package.json "bin") often contains route-like text as data, such as
+    // regexes or sample code, so that alone doesn't make it a website unless it also depends on a
+    // server framework. Frontend packages and an index.html still count.
+    const routeEvidence = !this.rootIsCli || this.usesAny(SERVER_FRAMEWORKS);
     this.isWebApp = this.isMobileApp
       ? this.usesAny(WEB_FRAMEWORKS) || indexHtml
       : this.usesAny(FRONTEND_PACKAGES) ||
-        this.files.some(
-          (f) => isCodeFile(f) && !isTestPath(f.path) && !/(^|\/)docs\//.test(f.path) && isRouteLike(f),
-        ) ||
+        (routeEvidence &&
+          this.files.some(
+            (f) => isCodeFile(f) && !isTestPath(f.path) && !/(^|\/)docs\//.test(f.path) && isRouteLike(f),
+          )) ||
         indexHtml;
   }
 
@@ -341,24 +425,42 @@ export class ProjectContext {
    */
   private readIgnoreFile(): void {
     let text: string;
-    try {
-      text = readFileSync(join(this.root, '.launchdoctorignore'), 'utf8');
-    } catch {
-      return;
+    if (this.options.configFrom) {
+      assertConfigRef(this.root, this.options.configFrom);
+      const atRef = readAtRef(this.root, this.options.configFrom, '.launchdoctorignore');
+      if (atRef === null) return;
+      text = atRef;
+    } else {
+      // Only a regular file in the project: a symlink (to a file outside it, or /dev/zero) or a FIFO is skipped.
+      const read = readRegularFile(
+        join(this.root, '.launchdoctorignore'),
+        CONFIG_FILE_MAX_BYTES,
+        (bytes) => decodeText(bytes)?.text ?? null,
+      );
+      if (read === null) return;
+      text = read;
     }
     const pathRules: string[] = [];
+    let used = 0;
     for (const raw of text.split(/\r?\n/)) {
       const line = raw.replace(/#.*$/, '').trim();
       if (!line) continue;
+      // Real ignore files are a few dozen lines. A huge one is cut off (and the report says so), so it can't
+      // slow every scan down.
+      if (used >= MAX_IGNORE_LINES) {
+        this.ignoreLinesSkipped++;
+        continue;
+      }
+      used++;
       // A bare word is a finding id, unless a file or folder with that name exists (then it's a path).
       if (/^[a-z0-9-]+$/.test(line) && !existsSync(join(this.root, line))) this.ignoredIds.add(line);
       else pathRules.push(line);
     }
-    this.ignoredPathRules = pathRules.join('\n');
+    this.ignoredPathRules = compileIgnore(pathRules.join('\n'));
   }
 
   private isIgnoredPath(relPath: string): boolean {
-    return this.ignoredPathRules !== '' && matchesGitignore(this.ignoredPathRules, relPath);
+    return this.ignoredPathRules.length > 0 && matchesIgnore(this.ignoredPathRules, relPath);
   }
 
   private walk(): void {
@@ -369,15 +471,28 @@ export class ProjectContext {
       let entries: Dirent[];
       try {
         entries = readdirSync(abs, { withFileTypes: true });
-      } catch {
+      } catch (err) {
+        this.skipCounts.unreadable++;
+        this.noteFailure(err, `${rel || '.'}/`);
         continue;
       }
+      this.walked.push(rel);
       for (const entry of entries) {
         const relPath = rel ? `${rel}/${entry.name}` : entry.name;
-        if (this.isIgnoredPath(relPath)) continue;
+        if (this.isIgnoredPath(relPath)) {
+          this.skipCounts.ignoredByFile++;
+          this.notRead.push({ reason: 'ignored', path: entry.isDirectory() ? `${relPath}/` : relPath });
+          continue;
+        }
         if (entry.isDirectory()) {
-          if (SKIP_DIRS.has(entry.name)) continue;
-          if (entry.name.startsWith('.') && entry.name !== '.github') continue;
+          if (BUILD_OUTPUT.has(entry.name) && inPublic(rel)) {
+            this.readBuilt(relPath);
+            continue;
+          }
+          if (SKIP_DIRS.has(entry.name) || (entry.name.startsWith('.') && entry.name !== '.github')) {
+            this.foldersLeftOut.push(entry.name);
+            continue;
+          }
           // Another project cloned inside this one (like a tool you're trying out) isn't part of this app.
           if (this.gitRoot && isSeparateRepo(join(abs, entry.name))) {
             this.nestedRepos.push(relPath);
@@ -386,27 +501,172 @@ export class ProjectContext {
           stack.push(relPath);
           continue;
         }
-        if (!entry.isFile()) continue;
+        if (!entry.isFile()) {
+          this.skipCounts.special++;
+          continue;
+        }
         if (this.paths.length >= this.maxFiles) {
           this.truncated = true;
           break scan; // still sort below
         }
         this.paths.push(relPath);
-        if (!shouldRead(entry.name)) continue;
+        const ext = extname(entry.name).toLowerCase();
+        if (/\.min\.[cm]?js$/i.test(entry.name) && inPublic(rel)) this.readAsset(relPath);
+        if (!shouldRead(entry.name)) {
+          this.skipCounts.notText++;
+          const language = unreadLanguage(ext);
+          if (language) this.notRead.push({ reason: 'language', language, path: relPath });
+          continue;
+        }
         try {
           const full = join(abs, entry.name);
-          if (statSync(full).size > MAX_FILE_SIZE) continue;
-          // Strip the byte-order mark some Windows editors add, or JSON.parse fails.
-          const file = { path: relPath, content: readFileSync(full, 'utf8').replace(/^﻿/, '') };
+          const size = statSync(full).size;
+          if (size > MAX_FILE_SIZE) {
+            this.skipCounts.tooLarge++;
+            this.notRead.push({ reason: 'too-large', path: relPath });
+            continue;
+          }
+          // A cap on the total read keeps memory bounded (1 GB of source used about 2 GB). The largest of the 50
+          // corpus apps reads 12.7 MB, so real projects are far below it.
+          if (this.bytesRead + size > this.maxBytes) {
+            this.byteLimitReached = true;
+            this.skipCounts.pastByteLimit++;
+            continue;
+          }
+          this.bytesRead += size;
+          const decoded = decodeText(readFileSync(full));
+          if (!decoded) {
+            this.skipCounts.notText++;
+            this.notRead.push({ reason: 'undecodable', path: relPath });
+            continue;
+          }
+          const file: SourceFile = { path: relPath, content: decoded.text, ...(decoded.utf16 ? { utf16: true } : {}) };
           this.files.push(file);
           this.byPath.set(relPath, file);
-        } catch {
-          // unreadable file, skip
+          const language = partlyReadLanguage(ext);
+          if (language) this.notRead.push({ reason: 'partly-read', language, path: relPath });
+        } catch (err) {
+          this.skipCounts.unreadable++;
+          this.noteFailure(err, relPath);
         }
       }
     }
     this.paths.sort();
     this.files.sort((a, b) => a.path.localeCompare(b.path));
+  }
+
+  private readAsset(relPath: string): void {
+    try {
+      const full = join(this.root, relPath);
+      const size = statSync(full).size;
+      if (size > MAX_ASSET_SIZE) {
+        this.notRead.push({ reason: 'too-large', path: relPath });
+        return;
+      }
+      if (this.bytesRead + size > this.maxBytes) {
+        this.byteLimitReached = true;
+        return;
+      }
+      this.bytesRead += size;
+      const decoded = decodeText(readFileSync(full));
+      if (decoded) this.builtAssets.push({ path: relPath, content: decoded.text });
+    } catch (err) {
+      this.noteFailure(err, relPath);
+    }
+  }
+
+  /** The JavaScript in a build folder under public/. */
+  private readBuilt(folder: string): void {
+    const stack = [folder];
+    while (stack.length && this.builtAssets.length < 500) {
+      const rel = stack.pop()!;
+      let entries: Dirent[];
+      try {
+        entries = readdirSync(join(this.root, rel), { withFileTypes: true });
+      } catch (err) {
+        this.noteFailure(err, `${rel}/`);
+        continue;
+      }
+      for (const entry of entries) {
+        const relPath = `${rel}/${entry.name}`;
+        if (this.isIgnoredPath(relPath)) this.notRead.push({ reason: 'ignored', path: relPath });
+        else if (entry.isDirectory() && entry.name !== 'node_modules') stack.push(relPath);
+        else if (entry.isFile() && /\.[cm]?js$/i.test(entry.name)) this.readAsset(relPath);
+      }
+    }
+  }
+
+  private noteFailure(err: unknown, path: string): void {
+    const gone = (err as NodeJS.ErrnoException).code === 'ENOENT';
+    this.notRead.push({ reason: gone ? 'vanished' : 'unreadable', path });
+  }
+
+  /** Call when the checks are done: a folder that was listed and is gone now means the result is partial. */
+  noteVanished(): void {
+    const noted = new Set(this.notRead.map((n) => n.path));
+    for (const rel of this.walked) {
+      const path = `${rel || '.'}/`;
+      if (!noted.has(path) && entryKind(rel ? join(this.root, rel) : this.root) === 'missing')
+        this.notRead.push({ reason: 'vanished', path });
+    }
+  }
+
+  /**
+   * Was this path (relative to the project, with "/") read by the scan? If not, why. "missing" means it is not there.
+   * It lets a finding that is gone because it was fixed be told from one that is gone because its file was never read.
+   */
+  readStatus(relPath: string): { status: 'read' | 'missing' | 'not-read'; reason?: string } {
+    if (this.byPath.has(relPath)) return { status: 'read' };
+    const parts = relPath.split('/');
+    if (!relPath || relPath.startsWith('/') || /^[A-Za-z]:/.test(relPath) || parts.includes('..')) {
+      return { status: 'not-read', reason: 'the path is not inside the project' };
+    }
+    let stat: Stats;
+    try {
+      stat = lstatSync(join(this.root, relPath));
+    } catch {
+      return { status: 'missing' };
+    }
+    for (let i = 1; i <= parts.length; i++) {
+      if (this.isIgnoredPath(parts.slice(0, i).join('/')))
+        return { status: 'not-read', reason: 'it is left out by .launchdoctorignore' };
+    }
+    for (const dir of parts.slice(0, -1)) {
+      if (SKIP_DIRS.has(dir) || (dir.startsWith('.') && dir !== '.github'))
+        return { status: 'not-read', reason: `it is in a folder that is left out (${dir})` };
+    }
+    if (this.nestedRepos.some((r) => relPath.startsWith(`${r}/`)))
+      return { status: 'not-read', reason: 'it is in a separate git repository inside the project' };
+    if (!stat.isFile()) return { status: 'not-read', reason: 'it is a link or a special file' };
+    if (!shouldRead(parts[parts.length - 1]!))
+      return { status: 'not-read', reason: 'its type is not read (images, minified files, source maps, lock files)' };
+    if (stat.size > MAX_FILE_SIZE) return { status: 'not-read', reason: 'it is over 1 MB' };
+    if (this.truncated) return { status: 'not-read', reason: 'the scan stopped at the file limit' };
+    if (this.byteLimitReached) return { status: 'not-read', reason: 'the scan stopped at the size limit' };
+    return { status: 'not-read', reason: 'it was not read' };
+  }
+
+  /** What the file walk read and left out, as counts (see Report.coverage). */
+  coverage(): ScanCoverage {
+    const byExt = new Map<string, number>();
+    for (const f of this.files) {
+      const ext = extname(f.path).toLowerCase() || '(none)';
+      byExt.set(ext, (byExt.get(ext) ?? 0) + 1);
+    }
+    return {
+      pathsSeen: this.paths.length,
+      filesRead: this.files.length,
+      bytesRead: this.bytesRead,
+      skipped: { ...this.skipCounts },
+      foldersLeftOut: {
+        count: this.foldersLeftOut.length,
+        names: [...new Set(this.foldersLeftOut)].sort().slice(0, 12),
+      },
+      languages: [...byExt]
+        .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+        .slice(0, 8)
+        .map(([ext, files]) => ({ ext, files })),
+    };
   }
 
   private readPackages(): void {
@@ -424,11 +684,13 @@ export class ProjectContext {
           }
           const dir = dirname(file.path);
           this.packageDirs.push({ dir: dir === '.' ? '' : dir, mobile });
+          if (dir === '.' && pkg.bin) this.rootIsCli = true;
           for (const script of Object.values(pkg.scripts ?? {})) {
             if (typeof script === 'string') this.scripts.push(script);
           }
         } catch {
-          // ignore
+          // Said, not skipped: with no package list, the checks that depend on it did not run.
+          this.notRead.push({ reason: 'damaged', path: file.path });
         }
       } else if (/^requirements.*\.txt$/i.test(name)) {
         for (const line of file.content.split(/\r?\n/)) {
@@ -502,6 +764,23 @@ export class ProjectContext {
 
   file(path: string): SourceFile | undefined {
     return this.byPath.get(path);
+  }
+
+  /**
+   * With `configFrom`: was this line added or changed since that git ref? Used so an inline
+   * "launch-doctor-ignore" comment a pull request adds can't silence the pull request's own finding.
+   * Without `configFrom` this is always false. If git can't tell (it fails, or the file is new),
+   * the answer is true, so the comment is not trusted.
+   */
+  addedSinceConfigRef(relPath: string, line: number): boolean {
+    const ref = this.options.configFrom;
+    if (!ref) return false;
+    let added = this.addedCache.get(relPath);
+    if (!added) {
+      added = addedLinesSince(this.root, ref, relPath);
+      this.addedCache.set(relPath, added);
+    }
+    return added === 'all' || added.has(line);
   }
 
   hasPath(re: RegExp): boolean {
@@ -637,7 +916,9 @@ export class ProjectContext {
       const fromGit = gitCheckIgnore(this.root, paths);
       if (fromGit) return fromGit;
     }
-    const gitignore = this.byPath.get('.gitignore')?.content ?? '';
+    // Git does not read a UTF-16 .gitignore, so nothing listed in one is really ignored.
+    const file = this.byPath.get('.gitignore');
+    const gitignore = file && !file.utf16 ? file.content : '';
     return new Set(paths.filter((p) => matchesGitignore(gitignore, p)));
   }
 
@@ -708,24 +989,49 @@ function looksLikeServerCode(content: string): boolean {
 
 // ---------- git helpers ----------
 
-/**
- * Every git call goes through here. core.fsmonitor=false stops a scanned folder's .git/config
- * from making git run a command of its choosing (fsmonitor can be set to any program).
- */
-export function gitArgs(args: string[]): string[] {
-  return ['-c', 'core.fsmonitor=false', ...args];
+// Every git call goes through src/git.ts, which stops the scanned repository's config from running programs.
+export { git, gitArgs } from './git.js';
+
+/** A ref is a branch, tag or commit name. A leading "-" would be read by git as an option. */
+const SAFE_REF = /^[\w][\w./@^~-]*$/;
+
+/** Throws unless `ref` names a commit in the git repository that holds `root`. */
+export function assertConfigRef(root: string, ref: string): void {
+  if (!SAFE_REF.test(ref)) throw new Error(`"${ref}" is not a valid git ref`);
+  const gitRoot = findGitRoot(resolve(root));
+  if (!gitRoot) throw new Error('--config-from needs a folder inside a git repository');
+  if (git(gitRoot, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]) === null) {
+    throw new Error(
+      `Git ref "${ref}" was not found. On GitHub Actions, fetch the base commit first (git fetch --depth=1 origin <sha>).`,
+    );
+  }
 }
 
-function git(cwd: string, args: string[]): string | null {
-  try {
-    return execFileSync('git', gitArgs(args), {
-      cwd,
-      stdio: ['ignore', 'pipe', 'ignore'],
-      maxBuffer: 64 * 1024 * 1024,
-    }).toString();
-  } catch {
-    return null;
+/**
+ * The line numbers (in the working copy) of `file` that were added or changed since git ref `ref`,
+ * or 'all' when the file is new or git can't say. `file` is relative to `root`.
+ */
+export function addedLinesSince(root: string, ref: string, file: string): Set<number> | 'all' {
+  const cwd = resolve(root);
+  // A file that isn't at the ref is new: every line is added.
+  if (git(cwd, ['cat-file', '-e', `${ref}:./${file}`]) === null) return 'all';
+  const diff = git(cwd, ['diff', ...SAFE_DIFF, '--no-color', '--unified=0', '--no-renames', ref, '--', file]);
+  if (diff === null) return 'all';
+  const out = new Set<number>();
+  for (const m of diff.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)) {
+    const start = Number(m[1]);
+    const count = m[2] === undefined ? 1 : Number(m[2]);
+    for (let i = 0; i < count; i++) out.add(start + i);
   }
+  return out;
+}
+
+/** The text of `file` (a name inside `root`) as it was at git ref `ref`, or null if it didn't exist there. */
+export function readAtRef(root: string, ref: string, file: string): string | null {
+  // "<ref>:./<file>" is resolved against the folder git runs in, so a project in a subfolder
+  // reads its own file, and short Windows paths (C:\Users\NAME~1) don't confuse it.
+  // cat-file prints the stored bytes and, unlike git show, applies no filter or textconv.
+  return git(resolve(root), ['cat-file', 'blob', `${ref}:./${file}`]);
 }
 
 function samePath(a: string, b: string): boolean {
@@ -740,17 +1046,17 @@ function samePath(a: string, b: string): boolean {
  */
 function isSeparateRepo(dir: string): boolean {
   const dotGit = join(dir, '.git');
-  try {
-    const stat = statSync(dotGit, { throwIfNoEntry: false });
-    if (!stat) return false;
-    if (stat.isDirectory()) return true;
-    return /[\\/]worktrees[\\/]/.test(readFileSync(dotGit, 'utf8'));
-  } catch {
-    return false;
-  }
+  const kind = entryKind(dotGit);
+  if (kind === 'missing') return false;
+  if (kind === 'dir') return true;
+  // Anything but a regular file (a FIFO, a device, a symlink) is never opened: the folder is skipped as if it
+  // were another repository. A real .git file is one short line ("gitdir: ...").
+  if (kind === 'other') return true;
+  const text = readRegularFile(dotGit, 64 * 1024);
+  return text === null || /[\\/]worktrees[\\/]/.test(text);
 }
 
-function findGitRoot(root: string): string | null {
+export function findGitRoot(root: string): string | null {
   const out = git(root, ['rev-parse', '--show-toplevel']);
   if (!out) return null;
   const top = out.trim();
@@ -766,67 +1072,12 @@ function gitLsFiles(root: string): Set<string> | null {
 }
 
 function gitCheckIgnore(root: string, paths: string[]): Set<string> | null {
-  try {
-    // -z keeps unusual file names (spaces, accents) unquoted in the output.
-    const out = execFileSync('git', gitArgs(['check-ignore', '-z', '--', ...paths]), {
-      cwd: root,
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).toString();
-    return new Set(out.split('\0').filter(Boolean));
-  } catch (err) {
-    const e = err as { status?: number };
-    // Exit code 1 means "none of these are ignored".
-    if (e.status === 1) return new Set();
-    return null;
-  }
+  // -z keeps unusual file names (spaces, accents) unquoted in the output.
+  const { stdout, status } = gitStatus(root, ['check-ignore', '-z', '--', ...paths]);
+  if (stdout !== null) return new Set(stdout.split('\0').filter(Boolean));
+  // Exit code 1 means "none of these are ignored".
+  return status === 1 ? new Set() : null;
 }
 
-function globToRegex(glob: string): RegExp {
-  let re = '';
-  for (let i = 0; i < glob.length; i++) {
-    const ch = glob[i]!;
-    if (ch === '*') {
-      if (glob[i + 1] === '*') {
-        re += '.*';
-        i++;
-      } else {
-        re += '[^/]*';
-      }
-    } else if (ch === '?') {
-      re += '[^/]';
-    } else {
-      re += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-    }
-  }
-  return new RegExp(`^${re}$`);
-}
-
-/** Minimal .gitignore matching, used when git isn't available. */
-export function matchesGitignore(gitignore: string, path: string): boolean {
-  let ignored = false;
-  const name = basename(path);
-  for (const raw of gitignore.split(/\r?\n/)) {
-    let line = raw.trim();
-    if (!line || line.startsWith('#')) continue;
-    const negate = line.startsWith('!');
-    if (negate) line = line.slice(1);
-    line = line.replace(/\/+$/, '');
-    // "**/x" means "x in any folder".
-    let anyDepth = false;
-    while (line.startsWith('**/')) {
-      line = line.slice(3);
-      anyDepth = true;
-    }
-    const anchored = line.startsWith('/') || line.includes('/');
-    line = line.replace(/^\//, '');
-    if (!line) continue;
-    const re = globToRegex(line);
-    const segments = path.split('/');
-    let hit: boolean;
-    if (!anchored) hit = re.test(name) || segments.some((seg) => re.test(seg));
-    else if (anyDepth) hit = segments.some((_, i) => re.test(segments.slice(i).join('/')));
-    else hit = re.test(path);
-    if (hit) ignored = !negate;
-  }
-  return ignored;
-}
+/** Minimal .gitignore matching, used when git isn't available (see src/ignore.ts). */
+export { matchesGitignore };

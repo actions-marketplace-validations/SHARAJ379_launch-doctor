@@ -1,0 +1,29 @@
+{
+  "app": "hackathon-starter",
+  "labelled": "2026-12-06, by reading the code at the pinned commit in scripts/corpus.json",
+  "findings": [
+    {
+      "rule": "env-committed",
+      "label": "unsure",
+      "file": "test/.env.test",
+      "note": "Relabelled in 0.4.8: the critical comes from LASTFM_KEY, a 32-character value that looks like a real Last.fm key (the same one is in .env.example), not from the Stripe sample key as first noted. Whether that key is live is unknown."
+    },
+    {
+      "rule": "stripe-no-webhook",
+      "label": "real",
+      "note": "The /api/stripe charge example has no webhook."
+    },
+    {
+      "rule": "no-error-tracking",
+      "label": "real",
+      "note": "No error-tracking library (Sentry, Bugsnag, Rollbar, ...) in any manifest."
+    },
+    {
+      "rule": "no-refund-policy",
+      "label": "real",
+      "note": "Takes payments in the Stripe example; no refund policy."
+    }
+  ],
+  "misses": [],
+  "outOfScope": []
+}

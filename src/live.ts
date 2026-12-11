@@ -1,6 +1,10 @@
+import { assignRefs } from './baseline.js';
 import { emptyOutput, notApplicable } from './checks/common.js';
-import { matchKeys } from './checks/secrets.js';
+import { leakPlaybook, matchKeys, usageLink } from './checks/secrets.js';
 import { overall, scoreCategory, toGrade } from './grade.js';
+import { checkHost, defaultLookup, type Lookup, type ResolvedAddress } from './net-guard.js';
+import { type PinnedRequest, pinnedGet, type RawReply } from './pinned-http.js';
+import { sanitizeReport } from './sanitize.js';
 import type { CategoryResult, CheckOutput, Finding, Report } from './types.js';
 import { decodeJwtPayload, mask, plural } from './util.js';
 import { version } from './version.js';
@@ -29,20 +33,36 @@ export interface LiveOptions {
   maxBytes?: number;
   /** Don't send the anonymous-key requests to Supabase (default false). */
   skipDatabase?: boolean;
-  /** Replacement for fetch (used by tests to fake a Supabase project). */
+  /**
+   * Tests only: send requests with this instead of the pinned node:http transport (to fake a Supabase project, for
+   * example). Every host is still checked first, but the connection is not pinned to the checked address.
+   */
   fetch?: typeof fetch;
+  /** Replacement for the DNS lookup used to check each host before a request (tests). */
+  lookup?: Lookup;
+  /**
+   * May the address you give be on a private or local network (your own dev server, for example)? Default true,
+   * as for the CLI. The MCP server sets it to false. Either way, a scan that starts on a public site never sends
+   * a request to a private address, through a script, a source map or a redirect.
+   */
+  allowPrivateTarget?: boolean;
 }
+
+/** Redirects followed for one request. */
+const MAX_REDIRECTS = 5;
 
 interface Reply {
   url: string;
   status: number;
   headers: Headers;
   body: string;
+  /** The body reached the size limit, so only its start was read. */
+  cut?: boolean;
 }
 
 const MAX_SCRIPTS = 20;
 const MAX_TABLES = 25;
-const USER_AGENT = `launch-doctor/${version()} (+https://github.com/SHARAJ379/launch-doctor)`;
+const USER_AGENT = `launch-doctor/${version()} (+https://github.com/SHARAJ379/Launch-Doctor)`;
 
 /** "myapp.com" or "https://myapp.com/x" -> a URL object. Throws a friendly error for anything else. */
 export function parseTarget(input: string): URL {
@@ -65,30 +85,123 @@ function isLocal(url: URL): boolean {
   return /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|0\.0\.0\.0)$/.test(url.hostname);
 }
 
+/** Sends one request (no redirects followed). The default is pinnedGet; tests can swap in fetch. */
+type Transport = (req: PinnedRequest) => Promise<RawReply>;
+
+function fetchTransport(f: typeof fetch): Transport {
+  return async (req) => {
+    const res = await f(req.url.href, {
+      method: 'GET',
+      redirect: 'manual',
+      signal: AbortSignal.timeout(req.timeoutMs),
+      headers: req.headers,
+    });
+    if (req.skipRedirectBody && res.status >= 300 && res.status < 400 && res.headers.get('location')) {
+      await res.body?.cancel().catch(() => {});
+      return { status: res.status, headers: res.headers, body: '' };
+    }
+    return { status: res.status, headers: res.headers, body: await readCapped(res, req.maxBytes) };
+  };
+}
+
 class Fetcher {
   requests = 0;
-  constructor(private opts: Required<Pick<LiveOptions, 'timeoutMs' | 'maxBytes'>> & { fetch: typeof fetch }) {}
-
-  /** One GET. Returns null when the site can't be reached. Never throws. */
-  async get(url: string, init: { headers?: Record<string, string>; follow?: boolean } = {}): Promise<Reply | null> {
-    this.requests++;
-    try {
-      const res = await this.opts.fetch(url, {
-        method: 'GET',
-        redirect: init.follow === false ? 'manual' : 'follow',
-        signal: AbortSignal.timeout(this.opts.timeoutMs),
-        headers: { 'user-agent': USER_AGENT, accept: '*/*', ...init.headers },
-      });
-      return {
-        url: res.url || url,
-        status: res.status,
-        headers: res.headers,
-        body: await readCapped(res, this.opts.maxBytes),
-      };
-    } catch {
-      return null;
-    }
+  /** Requests not sent because they would have reached a private or local address. */
+  blocked: string[] = [];
+  private transport: Transport;
+  constructor(
+    private opts: Required<Pick<LiveOptions, 'timeoutMs' | 'maxBytes'>> & {
+      fetch?: typeof fetch;
+      lookup: Lookup;
+      /** True only when the scan itself starts at a private address you chose. */
+      allowPrivate: boolean;
+    },
+  ) {
+    this.transport = opts.fetch ? fetchTransport(opts.fetch) : pinnedGet;
   }
+
+  /**
+   * The addresses a request to `url` may connect to, or null when it must not be sent. Each hop is checked once and
+   * the connection is pinned to what was checked, so DNS can't hand the connection a different address.
+   */
+  private async addressesFor(url: URL): Promise<ResolvedAddress[] | null> {
+    const host = await checkHost(url, this.opts.lookup);
+    if (host.kind === 'unresolved') return null;
+    if (host.kind === 'private') {
+      if (!this.opts.allowPrivate) {
+        this.blocked.push(host.reason);
+        return null;
+      }
+      if (host.addresses) return host.addresses;
+      // localhost and friends: you chose to scan this computer, so ask DNS (or the hosts file) where it is.
+      try {
+        const local = await this.opts.lookup(url.hostname);
+        return local.length ? local : null;
+      } catch {
+        return null;
+      }
+    }
+    return host.addresses;
+  }
+
+  /** Why the last get() returned null, so the message can say more than "couldn't reach". */
+  failure?: 'timeout' | 'loop' | 'unreachable';
+
+  /**
+   * One GET. Returns null when the site can't be reached. Never throws. Redirects are followed here, one hop at a
+   * time, so every address is checked before anything is sent to it.
+   */
+  async get(url: string, init: { headers?: Record<string, string>; follow?: boolean } = {}): Promise<Reply | null> {
+    this.failure = undefined;
+    let current = url;
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      let parsed: URL;
+      try {
+        parsed = new URL(current);
+      } catch {
+        return null;
+      }
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+      const addresses = await this.addressesFor(parsed);
+      if (!addresses) return null;
+      this.requests++;
+      try {
+        const follow = init.follow !== false;
+        const res = await this.transport({
+          url: parsed,
+          addresses,
+          headers: { 'user-agent': USER_AGENT, accept: '*/*', ...init.headers },
+          timeoutMs: this.opts.timeoutMs,
+          maxBytes: this.opts.maxBytes,
+          skipRedirectBody: follow,
+        });
+        const location = res.headers.get('location');
+        if (follow && res.status >= 300 && res.status < 400 && location) {
+          current = new URL(location, current).href;
+          continue;
+        }
+        const cut = Buffer.byteLength(res.body) >= this.opts.maxBytes;
+        return { url: current, status: res.status, headers: res.headers, body: res.body, ...(cut ? { cut } : {}) };
+      } catch (err) {
+        this.failure = isTimeout(err) ? 'timeout' : 'unreachable';
+        return null;
+      }
+    }
+    this.failure = 'loop';
+    return null; // too many redirects
+  }
+}
+
+function isTimeout(err: unknown): boolean {
+  const e = err as { name?: string; code?: string; message?: string; cause?: { code?: string } } | null;
+  return (
+    e?.message === 'The request timed out' ||
+    e?.name === 'TimeoutError' ||
+    e?.name === 'AbortError' ||
+    e?.code === 'ETIMEDOUT' ||
+    e?.cause?.code === 'ETIMEDOUT' ||
+    e?.cause?.code === 'UND_ERR_CONNECT_TIMEOUT'
+  );
 }
 
 async function readCapped(res: Response, maxBytes: number): Promise<string> {
@@ -249,7 +362,7 @@ const PROBES: Probe[] = [
     path: '/.git/config',
     id: 'live-exposed-git',
     what: 'your git settings (.git/config)',
-    valid: (b) => /^\s*\[core\]/m.test(b),
+    valid: (b) => /^[ \t]*\[core\]/m.test(b),
   },
   {
     path: '/.git/HEAD',
@@ -278,6 +391,10 @@ interface Page {
   scripts: { url: string; body: string }[];
   /** Text of the page plus all its scripts, for searching. */
   text: string;
+  /** The page and scripts that were bigger than the size limit, so only partly searched. */
+  cut: string[];
+  /** The size limit, in bytes. */
+  maxBytes: number;
 }
 
 function scriptUrls(html: string, base: string): string[] {
@@ -302,13 +419,15 @@ function scriptUrls(html: string, base: string): string[] {
   return [...urls];
 }
 
-async function loadPage(fetcher: Fetcher, home: Reply): Promise<Page> {
+async function loadPage(fetcher: Fetcher, home: Reply, maxBytes: number): Promise<Page> {
   const urls = scriptUrls(home.body, home.url).slice(0, MAX_SCRIPTS);
   const replies = await Promise.all(urls.map((u) => fetcher.get(u)));
-  const scripts = replies
-    .map((r, i) => (r && r.status === 200 && !isHtml(r) ? { url: urls[i]!, body: r.body } : null))
-    .filter((s): s is { url: string; body: string } => s !== null);
-  return { html: home.body, scripts, text: [home.body, ...scripts.map((s) => s.body)].join('\n') };
+  const kept = replies.map((r, i) => (r && r.status === 200 && !isHtml(r) ? { url: urls[i]!, reply: r } : null));
+  const scripts = kept
+    .filter((s): s is { url: string; reply: Reply } => s !== null)
+    .map((s) => ({ url: s.url, body: s.reply.body }));
+  const cut = [...(home.cut ? [home.url] : []), ...kept.filter((s) => s?.reply.cut).map((s) => s!.url)];
+  return { html: home.body, scripts, text: [home.body, ...scripts.map((s) => s.body)].join('\n'), cut, maxBytes };
 }
 
 async function exposureCheck(fetcher: Fetcher, home: Reply, page: Page): Promise<CheckOutput> {
@@ -403,12 +522,30 @@ async function exposureCheck(fetcher: Fetcher, home: Reply, page: Page): Promise
             `1. Find where my code reads it and move that code to the server (an API route, server action or edge function), reading ${m.pattern.envName} from environment variables there.\n` +
             `2. Make sure no NEXT_PUBLIC_/VITE_ variable holds it.\n` +
             `3. Redeploy and confirm the key no longer appears in the built JavaScript.\n` +
-            `Then tell me how to revoke this key and create a new one (${m.pattern.rotate}), because it is already public.`,
+            `Then tell me how to revoke this key and create a new one (${m.pattern.rotate}), because it is already public.` +
+            leakPlaybook({ usage: usageLink(m.pattern.id), from: 'live' }),
         }),
       );
     }
   }
-  if (!seen.size && page.scripts.length) out.passed.push('No API keys found in your live JavaScript');
+  // A file cut at the size limit was only partly searched: say which, so "no keys found" is never a bigger claim.
+  const cutNote = page.cut.length
+    ? `${plural(page.cut.length, 'file')} ${page.cut.length === 1 ? 'was' : 'were'} larger than ${Math.round(page.maxBytes / 1_000_000)} MB and only partly read: ${page.cut.slice(0, 3).join(', ')}${page.cut.length > 3 ? ', ...' : ''}`
+    : '';
+  if (!seen.size && page.scripts.length) {
+    out.passed.push(
+      cutNote
+        ? `No API keys found in the part of your live JavaScript that was read (${cutNote})`
+        : 'No API keys found in your live JavaScript',
+    );
+  }
+  if (cutNote) {
+    out.manual.push({
+      id: 'live-partly-read',
+      title: `Check the files Launch Doctor could not read in full: ${cutNote}`,
+      how: 'Launch Doctor reads only the start of very large files, so a key further in would be missed. Search those files (or your build output) for API keys yourself.',
+    });
+  }
 
   return out;
 }
@@ -443,7 +580,8 @@ async function databaseCheck(fetcher: Fetcher, page: Page, opts: LiveOptions): P
           fixPrompt:
             `My live site ships a Supabase service_role key (it starts with "${mask(m[0])}") in its JavaScript. Please remove it from all frontend code: the browser may only use the anon/publishable key. ` +
             `Move any feature that needs admin access into server-only code (API route or Edge Function) that reads SUPABASE_SERVICE_ROLE_KEY from environment variables, redeploy, ` +
-            `and tell me how to rotate the JWT secret / service_role key in Supabase, because it is already public.`,
+            `and tell me how to rotate the JWT secret / service_role key in Supabase, because it is already public.` +
+            leakPlaybook({ usage: usageLink('supabase-service-role-key'), from: 'live' }),
         }),
       );
     } else if (role === 'anon' && !anonKeys.includes(m[0])) anonKeys.push(m[0]);
@@ -451,8 +589,9 @@ async function databaseCheck(fetcher: Fetcher, page: Page, opts: LiveOptions): P
   for (const m of page.text.matchAll(PUBLISHABLE_RE)) if (!anonKeys.includes(m[0])) anonKeys.push(m[0]);
 
   if (opts.skipDatabase) {
-    out.passed.push('Database check skipped (--no-db)');
-    return out;
+    // A service_role key found in the JavaScript above is still reported; with nothing else checked, the
+    // category is shown as skipped, never graded or listed as passed.
+    return out.findings.length ? out : notApplicable('Skipped with --no-db: no database table was tested');
   }
   const key = anonKeys[0];
   if (!key) {
@@ -527,19 +666,43 @@ function capitalize(s: string): string {
 
 export async function runLiveScan(input: string, options: LiveOptions = {}): Promise<Report> {
   const target = parseTarget(input);
+  const lookup = options.lookup ?? defaultLookup;
+  const targetHost = await checkHost(target, lookup);
+  if (targetHost.kind === 'private' && options.allowPrivateTarget === false) {
+    throw new Error(`Only public sites can be scanned here: ${targetHost.reason}.`);
+  }
   const fetcher = new Fetcher({
     timeoutMs: options.timeoutMs ?? 10_000,
     maxBytes: options.maxBytes ?? 3_000_000,
-    fetch: options.fetch ?? fetch,
+    fetch: options.fetch,
+    lookup,
+    // A scan you start at a private address (your own dev server) stays usable; one that starts on a public site
+    // never reaches a private address.
+    allowPrivate: targetHost.kind === 'private',
   });
 
   const home = await fetcher.get(target.href);
   if (!home) {
+    if (fetcher.blocked.length)
+      throw new Error(`${target.origin} redirected to ${fetcher.blocked[0]}, so it wasn't scanned.`);
+    if (fetcher.failure === 'loop')
+      throw new Error(
+        `${target.origin} keeps redirecting in a loop, so nothing was checked. Fix the redirect and scan again.`,
+      );
+    if (fetcher.failure === 'timeout')
+      throw new Error(
+        `${target.origin} did not answer within ${Math.round((options.timeoutMs ?? 10_000) / 1000)} seconds, so nothing was checked. Try again later.`,
+      );
     throw new Error(`Couldn't reach ${target.origin}. Check the address and that the site is online.`);
   }
   if (home.status >= 500) throw new Error(`${target.origin} answered with an error (${home.status}). Try again later.`);
+  // A page that did not load (404, 401, 403...) has nothing to grade. Grading it would say "A" for a site nobody looked at.
+  if (home.status >= 400)
+    throw new Error(
+      `${target.origin} answered ${home.status} instead of a page, so nothing was checked. Scan an address that opens in a browser.`,
+    );
 
-  const page = await loadPage(fetcher, home);
+  const page = await loadPage(fetcher, home, options.maxBytes ?? 3_000_000);
 
   const defs: { id: string; name: string; weight: number; out: Promise<CheckOutput> }[] = [
     { id: 'live-exposure', name: 'Exposed files & keys', weight: 3, out: exposureCheck(fetcher, home, page) },
@@ -556,8 +719,10 @@ export async function runLiveScan(input: string, options: LiveOptions = {}): Pro
       out = notApplicable(`This check crashed: ${(err as Error).message}`);
     }
     const score = out.applicable ? scoreCategory(out) : null;
+    const skipped = d.id === 'live-database' && options.skipDatabase === true && !out.applicable;
     categories.push({
       ...out,
+      ...(skipped ? { skipped } : {}),
       id: d.id,
       name: d.name,
       weight: d.weight,
@@ -566,7 +731,20 @@ export async function runLiveScan(input: string, options: LiveOptions = {}): Pro
     });
   }
 
-  return {
+  if (fetcher.blocked.length) {
+    const hosts = [...new Set(fetcher.blocked.map((b) => b.split(' ')[0]))].slice(0, 3).join(', ');
+    categories[0]!.passed.push(
+      `Skipped ${plural(fetcher.blocked.length, 'request')} to private or local network addresses (${hosts}) that this public site pointed to`,
+    );
+  }
+
+  // No lines in a live scan: a finding is told apart by its rule and the URL it is about.
+  assignRefs(
+    categories.flatMap((c) => c.findings),
+    () => '',
+  );
+  // Text from the site (table names, paths) can hold terminal escape sequences; none reach any output.
+  return sanitizeReport({
     tool: 'launch-doctor',
     version: version(),
     mode: 'live',
@@ -580,5 +758,5 @@ export async function runLiveScan(input: string, options: LiveOptions = {}): Pro
     ...overall(categories),
     categories,
     generatedAt: new Date().toISOString(),
-  };
+  });
 }

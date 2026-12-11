@@ -1,0 +1,13 @@
+{
+  "app": "documenso",
+  "labelled": "2026-12-06, by reading the code at the pinned commit in scripts/corpus.json",
+  "findings": [
+    {
+      "rule": "no-refund-policy",
+      "label": "real",
+      "note": "Paid plans (Stripe), no refund or cancellation policy in the repository (policies: privacy, terms, support only)."
+    }
+  ],
+  "misses": [],
+  "outOfScope": []
+}

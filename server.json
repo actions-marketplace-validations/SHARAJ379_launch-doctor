@@ -1,0 +1,33 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.SHARAJ379/launch-doctor",
+  "description": "Pre-launch checkup for AI-built apps: leaked keys, open databases, unsafe webhooks, fix prompts.",
+  "repository": {
+    "url": "https://github.com/SHARAJ379/Launch-Doctor",
+    "source": "github"
+  },
+  "version": "0.4.13",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "launch-doctor",
+      "version": "0.4.13",
+      "runtimeHint": "npx",
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "-y"
+        }
+      ],
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ],
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

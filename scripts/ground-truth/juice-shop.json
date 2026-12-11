@@ -1,0 +1,105 @@
+{
+  "app": "juice-shop",
+  "labelled": "2026-12-06, by reading the code at the pinned commit in scripts/corpus.json",
+  "findings": [
+    {
+      "rule": "private-key",
+      "label": "real",
+      "file": "lib/insecurity.ts",
+      "lines": [
+        21,
+        21
+      ],
+      "note": "A hard-coded RSA private key, one line with escaped \\r\\n; it signs the JWTs."
+    },
+    {
+      "rule": "ai-endpoint-no-auth",
+      "label": "real",
+      "file": "routes/chat.ts",
+      "lines": [
+        150,
+        230
+      ],
+      "note": "POST /rest/chat (server.ts:678) has no isAuthorized() and calls the LLM provider."
+    },
+    {
+      "rule": "no-error-tracking",
+      "label": "real",
+      "note": "No error-tracking library (Sentry, Bugsnag, Rollbar, ...) in any manifest."
+    },
+    {
+      "rule": "no-social-preview",
+      "label": "real",
+      "note": "frontend/src/index.html has no og:image."
+    },
+    {
+      "rule": "hardcoded-localhost",
+      "label": "real",
+      "file": "lib/startup/registerWebsocketEvents.ts",
+      "lines": [
+        19,
+        19
+      ],
+      "note": "The production socket.io server only allows the origin 'http://localhost:4200' (CORS). Shown since 0.4.8, when the false first location (a replaced placeholder) stopped hiding it."
+    }
+  ],
+  "misses": [
+    {
+      "rule": "missing-ownership-check",
+      "category": "access",
+      "file": "routes/basket.ts",
+      "lines": [
+        18,
+        19
+      ],
+      "note": "GET /rest/basket/:id loads any basket by id with no owner filter (the deliberate basket IDOR). The route is registered from server.ts, which the access checks do not follow (README \"What it cannot do\")."
+    }
+  ],
+  "outOfScope": [
+    {
+      "kind": "sql-injection",
+      "file": "routes/login.ts",
+      "lines": [
+        34,
+        34
+      ],
+      "note": "String-built sequelize.query with req.body.email."
+    },
+    {
+      "kind": "sql-injection",
+      "file": "routes/search.ts",
+      "lines": [
+        23,
+        23
+      ],
+      "note": "String-built LIKE query with the search criteria."
+    },
+    {
+      "kind": "code-injection",
+      "file": "routes/captcha.ts",
+      "lines": [
+        22,
+        22
+      ],
+      "note": "eval() of an expression."
+    },
+    {
+      "kind": "open-redirect",
+      "file": "routes/redirect.ts",
+      "lines": [
+        18,
+        18
+      ],
+      "note": "res.redirect(toUrl) with an allow-list that can be bypassed."
+    },
+    {
+      "kind": "vulnerable-dependency",
+      "file": "package.json",
+      "lines": [
+        109,
+        123
+      ],
+      "note": "express-jwt 0.1.3 and jsonwebtoken 0.4.0."
+    }
+  ]
+}

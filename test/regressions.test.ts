@@ -355,6 +355,36 @@ test('a write policy open to any signed-in user is a warning', async () => {
   assert.ok(!findingFor(r, 'supabase-open-policy'));
 });
 
+test('a read policy open to any signed-in user is a warning', async () => {
+  for (const sql of [
+    'create policy "read" on posts for select to authenticated using (true);',
+    'create policy "read" on public.posts for select to "authenticated" using ( true );',
+    'CREATE POLICY read ON "public"."posts" AS PERMISSIVE FOR SELECT TO authenticated USING (true);',
+  ]) {
+    const r = await policyReport(sql);
+    const f = findingFor(r, 'supabase-signed-in-read-policy');
+    assert.equal(f?.severity, 'warning', sql);
+    assert.match(f!.title, /any signed-in user can read every row in posts/);
+    assert.equal(f!.location?.file, 'supabase/migrations/001.sql');
+    assert.equal(f!.location?.line, 3);
+    assert.match(f!.fixPrompt, /auth\.uid\(\)\) = user_id/);
+    assert.match(f!.fixPrompt, /supabase\/migrations\/001\.sql/);
+    assert.ok(!findingFor(r, 'supabase-signed-in-write-policy'), sql);
+    assert.ok(!findingFor(r, 'supabase-open-policy'), sql);
+  }
+});
+
+test('signed-in read policies that check the owner, or that include anon, are not this finding', async () => {
+  const owner = await policyReport(
+    'create policy "own" on posts for select to authenticated using ((select auth.uid()) = user_id);',
+  );
+  assert.ok(!findingFor(owner, 'supabase-signed-in-read-policy'));
+  // Readable by signed-out visitors too: that is the public-read checklist item, not this warning.
+  const both = await policyReport('create policy "read" on posts for select to anon, authenticated using (true);');
+  assert.ok(!findingFor(both, 'supabase-signed-in-read-policy'));
+  assert.ok(category(both, 'database').manual.some((m) => m.id === 'supabase-public-read'));
+});
+
 test('service_role policies are ignored and public reads go on the checklist', async () => {
   const r = await policyReport(
     'create policy "svc" on posts for all to service_role using (true);\ncreate policy "read" on posts for select to anon using (true);',
@@ -373,6 +403,10 @@ test('an old LAUNCH_FIXES.md is rewritten with "All clear" when nothing is left 
   const { fileURLToPath } = await import('node:url');
   const dir = makeProject({
     'notes.md': '# Notes\n',
+    // Some code: a folder with next to none is not graded "All clear".
+    'a.js': 'export const a = 1;\n',
+    'b.js': 'export const b = 2;\n',
+    'c.js': 'export const c = 3;\n',
     '.launchdoctorignore': 'separate-keys\n',
     'LAUNCH_FIXES.md': '# Launch Doctor fixes\n\nOLD PROBLEM THAT WAS FIXED\n',
   });
@@ -521,14 +555,11 @@ test('--json and --ci imply --no-file, but --out still writes', async () => {
 
 // ---- Item 15: git can't be made to run a program from the scanned folder ----
 
+// (test/git-safety.test.ts covers every other setting that can run a program, in every mode.)
 test('every git command disables core.fsmonitor', async () => {
-  const { gitArgs } = await import('../src/project.js');
-  assert.deepEqual(gitArgs(['ls-files', '-z']).slice(0, 2), ['-c', 'core.fsmonitor=false']);
-  const { readFileSync } = await import('node:fs');
-  const src = readFileSync(new URL('../../src/project.ts', import.meta.url), 'utf8');
-  const calls = src.match(/execFileSync\('git',\s*[^)]*/g) ?? [];
-  assert.ok(calls.length >= 2);
-  for (const c of calls) assert.match(c, /gitArgs\(/, `git call without gitArgs: ${c}`);
+  const { gitArgs } = await import('../src/git.js');
+  const args = gitArgs(makeProject({ 'a.txt': 'x' }), ['ls-files', '-z']) ?? [];
+  assert.ok(args.join(' ').includes('-c core.fsmonitor=false'));
 });
 
 test('a malicious core.fsmonitor in the scanned repo is not run', { skip: !hasGit() }, async () => {
@@ -900,4 +931,65 @@ test('Expo, React Native and the newer providers are named in the stack', async 
   for (const label of ['Expo', 'React Native', 'Paddle', 'Appwrite']) {
     assert.ok(report.stack.includes(label), `${label} missing from ${report.stack.join(', ')}`);
   }
+});
+
+// ---- 0.4.0: a sign-in helper that is only imported does not protect an AI route ----
+
+test('an AI route that imports getServerSession but never calls it is reported', async () => {
+  const route = (check: string) =>
+    "import OpenAI from 'openai';\nimport { getServerSession } from 'next-auth';\nconst openai = new OpenAI();\n" +
+    `export async function POST(req: Request) {\n${check}  let body;\n  try { body = await req.json(); } catch { throw new Error('bad json'); }\n` +
+    "  return Response.json(await openai.chat.completions.create({ model: 'gpt-5', messages: body.messages }));\n}\n";
+  const imported = await runDoctor(makeProject({ 'package.json': nextAi, 'app/api/chat/route.ts': route('') }), opts);
+  assert.ok(ids(imported).includes('ai-endpoint-no-auth'), ids(imported).join(', '));
+  const called = await runDoctor(
+    makeProject({
+      'package.json': nextAi,
+      'app/api/chat/route.ts': route(
+        "  const session = await getServerSession();\n  if (!session) return new Response('Sign in', { status: 401 });\n",
+      ),
+    }),
+    opts,
+  );
+  assert.ok(!ids(called).includes('ai-endpoint-no-auth'), ids(called).join(', '));
+});
+
+test('a public secret variable named only in a comment is not a leak', async () => {
+  const report = await runDoctor(
+    makeProject({
+      'package.json': '{"name":"c","dependencies":{"vite":"7","react":"19"}}',
+      'src/ai.ts':
+        "// don't use VITE_OPENAI_API_KEY here: call /api/chat instead\n" +
+        '/* NEXT_PUBLIC_STRIPE_SECRET_KEY was removed */\n' +
+        'export const chat = (q: string) => fetch("/api/chat", { method: "POST", body: q });\n',
+      'app.py': '# REACT_APP_ANTHROPIC_API_KEY is not used any more\nprint("hi")\n',
+      '.env.example': '# VITE_OPENAI_API_KEY=\nVITE_SUPABASE_URL=https://x.supabase.co\n',
+    }),
+    opts,
+  );
+  assert.ok(!ids(report).includes('public-secret-variable'), ids(report).join(', '));
+});
+
+test('a public secret variable used in code is still reported when a comment names it too', async () => {
+  const report = await runDoctor(
+    makeProject({
+      'package.json': '{"name":"c","dependencies":{"vite":"7","react":"19"}}',
+      'src/ai.ts': '// VITE_OPENAI_API_KEY: see below\nexport const key = import.meta.env.VITE_OPENAI_API_KEY;\n',
+    }),
+    opts,
+  );
+  const f = report.categories.flatMap((c) => c.findings).find((x) => x.id === 'public-secret-variable');
+  assert.ok(f, ids(report).join(', '));
+  assert.equal(f.location?.line, 2, 'reported where it is used, not on the comment');
+});
+
+test('a real key value inside a comment is still reported', async () => {
+  const report = await runDoctor(
+    makeProject({
+      'package.json': '{"name":"c","dependencies":{"stripe":"18"}}',
+      'src/pay.ts': `// old key: ${fakeKey('sk_live_', 28)}\nexport const pay = () => null;\n`,
+    }),
+    opts,
+  );
+  assert.ok(ids(report).includes('stripe-live-key'), ids(report).join(', '));
 });

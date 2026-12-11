@@ -39,7 +39,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v7
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 22
 
@@ -60,14 +60,32 @@ runs:
         LD_FAIL_ON: ${{ inputs.fail-on }}
         LD_COMMENT: ${{ inputs.comment }}
         LD_ARGS: ${{ inputs.args }}
+        LD_EVENT: ${{ github.event_name }}
+        LD_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       run: |
         flags=(--no-file)
+        # On a pull request, read .launchdoctorignore and the baseline from the base branch, so the
+        # pull request can't silence its own findings by adding lines to them.
+        case "$LD_EVENT" in
+          pull_request | pull_request_target)
+            if ! [[ "$LD_BASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::Could not read the pull request's base commit"; exit 1
+            fi
+            git -C "$LD_PATH" fetch --no-tags --depth=1 origin "$LD_BASE_SHA" ||
+              { echo "::error::Could not fetch the base commit $LD_BASE_SHA"; exit 1; }
+            flags+=(--config-from "$LD_BASE_SHA")
+            ;;
+        esac
         case "$LD_FAIL_ON" in
           critical | warning) flags+=(--ci --fail-on "$LD_FAIL_ON") ;;
           never) ;;
           *) echo "::error::fail-on must be critical, warning or never, not \"$LD_FAIL_ON\""; exit 1 ;;
         esac
-        if [ "$LD_COMMENT" = "true" ]; then flags+=(--pr-comment); fi
+        case "${LD_COMMENT,,}" in
+          true) flags+=(--pr-comment) ;;
+          false) ;;
+          *) echo "::error::comment must be true or false, not \"$LD_COMMENT\""; exit 1 ;;
+        esac
         # LD_ARGS is split into words on purpose, so several options can be passed in one input.
         # shellcheck disable=SC2086
         node "$LD_CLI" "$LD_PATH" "${flags[@]}" $LD_ARGS

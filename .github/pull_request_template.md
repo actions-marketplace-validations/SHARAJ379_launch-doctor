@@ -20,3 +20,4 @@
 
 - [ ] `README.md` updated if checks, flags or output changed
 - [ ] `CHANGELOG.md` has a line under "Unreleased"
+- [ ] Release PR only: the pinned versions in `README.md` (MCP command `launch-doctor@x.y.z`, Action `SHARAJ379/Launch-Doctor@vx.y.z`), `docs/ci.md` and `docs/ai-tools.md` match the new `package.json` version

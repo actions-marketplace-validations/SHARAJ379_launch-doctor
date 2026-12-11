@@ -1,16 +1,33 @@
 import { readFileSync } from 'node:fs';
+import { gradeText } from './grade.js';
 import { isAbsolute, relative } from 'node:path';
-import { categoryTable, escapeCell } from './summary.js';
+import { htmlCommentSafe, md, mdCode } from './sanitize.js';
+import { categoryTable, escapeCell, gradeLines, notReadMd } from './summary.js';
 import type { Finding, Report } from './types.js';
 
 /** Marks our one summary comment on a pull request, so later runs edit it instead of adding another. */
 export const SUMMARY_MARKER = '<!-- launch-doctor:summary -->';
 const FINDING_MARKER = /<!-- launch-doctor:finding (\S+) -->/;
 
+/**
+ * A finding's key as written into its inline comment's hidden marker: a file path in it can't end the HTML comment
+ * ("-->"), and it has no spaces, so FINDING_MARKER reads it back whole (keys with spaces were reposted every run).
+ */
+function markerKey(key: string): string {
+  return htmlCommentSafe(key).replace(/\s/g, '_');
+}
+
 /** At most this many inline comments per run, so a big pull request isn't buried. */
 export const MAX_INLINE = 20;
-/** At most this many findings per list in the summary comment (GitHub caps a comment at 65,536 characters). */
+/** At most this many findings per list in the summary comment. */
 const MAX_LISTED = 50;
+/**
+ * GitHub rejects a comment longer than 65,536 characters (and then no summary is posted at all). The summary comment
+ * is kept under this, with room to spare: lists get shorter until it fits.
+ */
+export const MAX_COMMENT_CHARS = 60_000;
+/** A finding title longer than this is cut in lists (a title can hold a long name from a file). */
+const MAX_TITLE_CHARS = 300;
 
 export interface PrContext {
   apiUrl: string;
@@ -22,6 +39,8 @@ export interface PrContext {
   token: string;
   /** Where the scanned folder sits inside the repository ("" for the repository root, "web" for ./web). */
   prefix: string;
+  /** The workflow run (GITHUB_RUN_ID), to link to its job summary, which lists every finding. */
+  runId?: string;
 }
 
 /**
@@ -62,6 +81,7 @@ export function prContextFromEnv(root: string, env: NodeJS.ProcessEnv = process.
     headSha,
     token,
     prefix,
+    ...(env.GITHUB_RUN_ID ? { runId: env.GITHUB_RUN_ID } : {}),
   };
 }
 
@@ -151,10 +171,10 @@ const label = (f: Finding) => (f.severity === 'critical' ? '[CRITICAL]' : '[WARN
 export function renderInlineComment(item: InlineFinding): string {
   const f = item.finding;
   return [
-    `<!-- launch-doctor:finding ${item.key} -->`,
-    `**${label(f)} ${f.title}**`,
+    `<!-- launch-doctor:finding ${markerKey(item.key)} -->`,
+    `**${label(f)} ${md(f.title)}**`,
     '',
-    f.why,
+    md(f.why, { oneLine: false }),
     '',
     '<details><summary>Fix prompt (paste into Claude Code, Cursor, Lovable or Bolt)</summary>',
     '',
@@ -173,10 +193,23 @@ function fence(text: string): string {
   return `${ticks}text\n${text}\n${ticks}`;
 }
 
-function listItems<T>(items: T[], line: (item: T) => string): string[] {
-  const out = items.slice(0, MAX_LISTED).map(line);
-  if (items.length > MAX_LISTED) out.push(`- ...and ${items.length - MAX_LISTED} more`);
+/** Where every finding can be seen when a list in the summary comment is cut short. */
+function seeAll(ctx: PrContext): string {
+  const summary = ctx.runId
+    ? `the [job summary](${ctx.serverUrl}/${ctx.repo}/actions/runs/${encodeURIComponent(ctx.runId)}) of this run`
+    : "this run's job summary";
+  return `Every finding is listed in ${summary}, and \`npx launch-doctor\` writes them all to LAUNCH_FIXES.md.`;
+}
+
+function listItems<T>(items: T[], line: (item: T) => string, max: number, ctx: PrContext): string[] {
+  const out = items.slice(0, max).map(line);
+  if (items.length > max) out.push(`- ...and ${items.length - max} more. ${seeAll(ctx)}`);
   return out;
+}
+
+/** A title for a list line, cut to MAX_TITLE_CHARS before it is escaped. */
+function listTitle(title: string): string {
+  return escapeCell(title.length > MAX_TITLE_CHARS ? `${title.slice(0, MAX_TITLE_CHARS)}...` : title);
 }
 
 function countText(findings: Finding[]): string {
@@ -188,18 +221,37 @@ function countText(findings: Finding[]): string {
   return parts.join(', ');
 }
 
-/** The one summary comment on the pull request, edited in place on every run. */
+/**
+ * The one summary comment on the pull request, edited in place on every run. It always fits GitHub's limit: when
+ * the full lists would make it too long, they are cut (fewer and fewer items) and say where to see everything.
+ */
 export function renderPrComment(report: Report, placement: Placement, ctx: PrContext): string {
+  let max = MAX_LISTED;
+  let body = renderPrCommentListing(report, placement, ctx, max);
+  while (body.length > MAX_COMMENT_CHARS && max > 0) {
+    max = Math.floor(max / 2);
+    body = renderPrCommentListing(report, placement, ctx, max);
+  }
+  // With no list items left it is a few short lines; a cut here is only a last resort (a huge repository name?).
+  if (body.length > MAX_COMMENT_CHARS)
+    body = `${body.slice(0, MAX_COMMENT_CHARS - 200)}\n\n...cut short. ${seeAll(ctx)}`;
+  return body;
+}
+
+function renderPrCommentListing(report: Report, placement: Placement, ctx: PrContext, max: number): string {
   const link = (path: string, line?: number) =>
     `${ctx.serverUrl}/${ctx.repo}/blob/${ctx.headSha}/${path.split('/').map(encodeURIComponent).join('/')}${line ? `#L${line}` : ''}`;
-  const where = (path: string, line?: number) => `[\`${line ? `${path}:${line}` : path}\`](${link(path, line)})`;
+  const where = (path: string, line?: number) => `[${mdCode(line ? `${path}:${line}` : path)}](${link(path, line)})`;
 
   const out = [
     SUMMARY_MARKER,
-    `## Launch Doctor: grade ${report.grade}`,
+    `## Launch Doctor: grade ${gradeText(report)}`,
     '',
     `**${escapeCell(report.verdict)}** · ${report.filesScanned} files checked`,
     '',
+    ...(report.historyCut ? [`**${report.historyCut}**`, ''] : []),
+    ...notReadMd(report),
+    ...gradeLines(report),
     '### This pull request',
     '',
   ];
@@ -210,7 +262,9 @@ export function renderPrComment(report: Report, placement: Placement, ctx: PrCon
       '',
       ...listItems(
         placement.inPr,
-        (i) => `- ${label(i.finding)} ${escapeCell(i.finding.title)} (${where(i.path, i.line)})`,
+        (i) => `- ${label(i.finding)} ${listTitle(i.finding.title)} (${where(i.path, i.line)})`,
+        max,
+        ctx,
       ),
     );
   } else {
@@ -222,10 +276,15 @@ export function renderPrComment(report: Report, placement: Placement, ctx: PrCon
     out.push(
       `<details><summary>Already in the project: ${countText(placement.elsewhere)}</summary>`,
       '',
-      ...listItems(placement.elsewhere, (f) => {
-        const loc = f.location ? ` (${where(repoPath(ctx.prefix, f.location.file), f.location.line)})` : '';
-        return `- ${label(f)} ${escapeCell(f.title)}${loc}`;
-      }),
+      ...listItems(
+        placement.elsewhere,
+        (f) => {
+          const loc = f.location ? ` (${where(repoPath(ctx.prefix, f.location.file), f.location.line)})` : '';
+          return `- ${label(f)} ${listTitle(f.title)}${loc}`;
+        },
+        max,
+        ctx,
+      ),
       '',
       '</details>',
       '',
@@ -334,7 +393,7 @@ export async function postPrFeedback(
   // Inline comments: skip findings we already commented on in an earlier run.
   const reviewComments = await gh.list<{ body?: string }>(`${base}/pulls/${ctx.number}/comments`);
   const seen = new Set(reviewComments.map((c) => FINDING_MARKER.exec(c.body ?? '')?.[1]).filter(Boolean));
-  const fresh = placement.inPr.filter((i) => !seen.has(i.key));
+  const fresh = placement.inPr.filter((i) => !seen.has(markerKey(i.key)));
   const toPost = fresh.slice(0, MAX_INLINE);
   let inlineError: string | undefined;
   if (toPost.length) {

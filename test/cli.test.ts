@@ -1,18 +1,20 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { makeProject } from './helpers.js';
+import { cliEnv, hasGit, makeProject } from './helpers.js';
 
 const CLI = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 
-function run(args: string[], cwd?: string) {
+/** Run the CLI without anything GitHub Actions adds to the environment; `env` is what a test adds on top. */
+function run(args: string[], cwd?: string, env: NodeJS.ProcessEnv = {}) {
   return spawnSync(process.execPath, [CLI, ...args], {
     cwd,
     encoding: 'utf8',
-    env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
+    env: cliEnv({ NO_COLOR: '1', FORCE_COLOR: '0', ...env }),
   });
 }
 
@@ -28,9 +30,20 @@ test('prints a readable report and writes LAUNCH_FIXES.md', () => {
   const res = run([dir, '--offline']);
   assert.equal(res.status, 0, res.stderr);
   assert.match(res.stdout, /Launch Doctor/);
-  assert.match(res.stdout, /Overall grade/);
-  assert.match(res.stdout, /MUST FIX BEFORE LAUNCH/);
-  assert.match(res.stdout, /Stripe live secret key/);
+  // The default is the short report: verdict, two grades, the first three fixes, next steps.
+  assert.match(res.stdout, /NOT READY TO LAUNCH: \d+ critical problems?/);
+  assert.match(res.stdout, /Security basics\s+F/);
+  assert.match(res.stdout, /FIX THESE FIRST/);
+  assert.match(res.stdout, /Anyone can use your Stripe account: the live secret key is in your code/);
+  assert.match(res.stdout, /Rotate the key first: https:\/\/dashboard\.stripe\.com\/apikeys/);
+  assert.match(res.stdout, /LAUNCH_FIXES\.md\s+every fix prompt/);
+  assert.doesNotMatch(res.stdout, /MUST FIX BEFORE LAUNCH/);
+
+  // --verbose is the full report.
+  const full = run([dir, '--offline', '--no-file', '--verbose']).stdout;
+  assert.match(full, /Overall grade/);
+  assert.match(full, /MUST FIX BEFORE LAUNCH/);
+  assert.match(full, /Stripe live secret key/);
 
   const fixes = join(dir, 'LAUNCH_FIXES.md');
   assert.ok(existsSync(fixes));
@@ -38,6 +51,8 @@ test('prints a readable report and writes LAUNCH_FIXES.md', () => {
   assert.match(md, /# Launch Doctor fixes for cli-app/);
   assert.match(md, /Prompt to paste/);
   assert.match(md, /Or fix everything in one go/);
+  assert.ok(md.indexOf('## Fix the critical problems first') < md.indexOf('## How to use this file'));
+  assert.match(md, /Fix them one at a time, then tell me what you changed/);
   assert.ok(!md.includes('Q7wZp2Lk9VtR4mXc8Bn3Hs6Jd'), 'full secret must not be written to the fixes file');
 });
 
@@ -46,7 +61,7 @@ test('--json prints valid JSON', () => {
   assert.equal(res.status, 0, res.stderr);
   const report = JSON.parse(res.stdout);
   assert.equal(report.tool, 'launch-doctor');
-  assert.equal(report.categories.length, 8);
+  assert.equal(report.categories.length, 9);
 });
 
 test('--domain accepts full URLs in both forms', () => {
@@ -133,7 +148,7 @@ test('--only and --skip choose categories; skipped ones do not count toward the 
   assert.equal(byId(skip, 'payments').skipped, true);
   assert.equal(byId(skip, 'database').skipped, undefined);
 
-  const text = run([leaky(), '--offline', '--no-file', '--only', 'secrets']).stdout;
+  const text = run([leaky(), '--offline', '--no-file', '--verbose', '--only', 'secrets']).stdout;
   assert.match(text, /Payments\s+skipped/);
 
   const bad = run([leaky(), '--only', 'secrets,nope']);
@@ -142,16 +157,18 @@ test('--only and --skip choose categories; skipped ones do not count toward the 
   assert.match(run(['--help']).stdout, /--only <ids>[\s\S]*first-impressions/);
 });
 
-test('writes a Markdown summary when GITHUB_STEP_SUMMARY is set', async () => {
-  const { mkdtempSync, writeFileSync } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
-  const summary = join(mkdtempSync(join(tmpdir(), 'ld-summary-')), 'summary.md');
+test('writes a Markdown summary when GITHUB_STEP_SUMMARY is set', () => {
+  // Its own temp files for both variables: one scan writes the summary and the step outputs.
+  const dir = mkdtempSync(join(tmpdir(), 'ld-summary-'));
+  const summary = join(dir, 'summary.md');
+  const outputs = join(dir, 'outputs.txt');
   writeFileSync(summary, '# Earlier step\n');
-  const res = spawnSync(process.execPath, [CLI, leaky(), '--offline', '--no-file'], {
-    encoding: 'utf8',
-    env: { ...process.env, NO_COLOR: '1', GITHUB_STEP_SUMMARY: summary },
+  const res = run([leaky(), '--offline', '--no-file'], undefined, {
+    GITHUB_STEP_SUMMARY: summary,
+    GITHUB_OUTPUT: outputs,
   });
   assert.equal(res.status, 0, res.stderr);
+  assert.match(readFileSync(outputs, 'utf8'), /^grade=F$/m);
   const md = readFileSync(summary, 'utf8');
   assert.match(md, /^# Earlier step/, 'appends instead of overwriting');
   assert.match(md, /## Launch Doctor: grade F/);
@@ -162,10 +179,22 @@ test('writes a Markdown summary when GITHUB_STEP_SUMMARY is set', async () => {
   assert.match(md, /### Warnings/);
 });
 
-test('no summary file is written when GITHUB_STEP_SUMMARY is not set', () => {
+test('no summary or step outputs are written when GITHUB_STEP_SUMMARY and GITHUB_OUTPUT are not set', () => {
+  // A file that cannot be written is reported on stderr, so a run that says nothing made no attempt.
+  const missing = join(mkdtempSync(join(tmpdir(), 'ld-summary-')), 'no-such-folder', 'file');
+  const tried = run([leaky(), '--offline', '--no-file'], undefined, {
+    GITHUB_STEP_SUMMARY: missing,
+    GITHUB_OUTPUT: missing,
+  });
+  assert.match(tried.stderr, /Couldn't write the GitHub step summary/);
+  assert.match(tried.stderr, /Couldn't write the GitHub step outputs/);
+
+  const env = cliEnv();
+  assert.equal(env.GITHUB_STEP_SUMMARY, undefined, 'cliEnv() must not pass on the real job summary');
+  assert.equal(env.GITHUB_OUTPUT, undefined, 'cliEnv() must not pass on the real step outputs');
   const res = run([leaky(), '--offline', '--no-file']);
-  assert.equal(res.status, 0);
-  assert.equal(process.env.GITHUB_STEP_SUMMARY, undefined);
+  assert.equal(res.status, 0, res.stderr);
+  assert.doesNotMatch(res.stderr, /GitHub step/);
 });
 
 test('--sarif writes SARIF 2.1.0 with one rule per finding id and one result per finding', () => {
@@ -258,8 +287,175 @@ test('init creates the starter files once and never overwrites them', async () =
   assert.match(run(['--help']).stdout, /launch-doctor init/);
 });
 
-test('the init workflow matches the README CI example', async () => {
+test('the init workflow matches the CI example in docs/ci.md', async () => {
   const { WORKFLOW_TEMPLATE } = await import('../src/init.js');
-  const readme = readFileSync(new URL('../../README.md', import.meta.url), 'utf8');
-  assert.ok(readme.includes(WORKFLOW_TEMPLATE.trimEnd()), 'README CI example and init template drifted apart');
+  const readme = readFileSync(new URL('../../docs/ci.md', import.meta.url), 'utf8');
+  assert.ok(readme.includes(WORKFLOW_TEMPLATE.trimEnd()), 'docs/ci.md example and init template drifted apart');
+});
+
+test('init --monitor adds only the weekly workflow, once', async () => {
+  const { MONITOR_WORKFLOW, monitorTemplate } = await import('../src/init.js');
+  const dir = makeProject({ 'package.json': '{}' });
+  const first = run(['init', '--monitor', dir]);
+  assert.equal(first.status, 0, first.stderr);
+  assert.match(first.stdout, /created\s+\.github\/workflows\/launch-doctor-monitor\.yml/);
+  // Not a git repository, so the badge address has placeholders for the repository.
+  assert.match(
+    first.stdout,
+    /!\[Launch Doctor grade\]\(https:\/\/raw\.githubusercontent\.com\/<owner>\/<repo>\/launch-doctor-grades\/badge\.svg\)/,
+  );
+  assert.match(first.stdout, /never on your default branch/);
+  assert.ok(!existsSync(join(dir, '.launchdoctorignore')), 'only the monitor workflow is created');
+  assert.equal(readFileSync(join(dir, MONITOR_WORKFLOW), 'utf8'), monitorTemplate());
+
+  const second = run(['init', dir, '--monitor']);
+  assert.equal(second.status, 0);
+  assert.match(second.stdout, /skipped\s+\.github\/workflows\/launch-doctor-monitor\.yml/);
+  assert.equal(run(['init', '--monitor', '--hooks', dir]).status, 2);
+});
+
+test('the monitor workflow is pinned, scheduled, and never pastes the site address into the script', async () => {
+  const { monitorTemplate } = await import('../src/init.js');
+  const { version } = await import('../src/version.js');
+  const yml = monitorTemplate();
+  assert.match(yml, /schedule:\n\s+- cron: '17 6 \* \* 1'/);
+  assert.match(yml, /workflow_dispatch:/);
+  assert.match(yml, /permissions:\n\s+contents: write/);
+  // Pinned to this exact version (it knows --record), never a range.
+  const pins = [...yml.matchAll(/npx --yes "(launch-doctor@[^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(pins, [`launch-doctor@${version()}`, `launch-doctor@${version()}`]);
+  assert.match(yml, /--record --ci/);
+  // A ${{ }} expression inside `run:` would be pasted into the shell script before it runs.
+  for (const block of yml.split(/\n\s+- name: /)) {
+    const runPart = block.slice(block.indexOf('run:'));
+    if (block.includes('run:')) assert.doesNotMatch(runPart, /\$\{\{/, block);
+  }
+  assert.match(yml, /LAUNCH_DOCTOR_URL: \$\{\{ vars\.LAUNCH_DOCTOR_URL \}\}/);
+  assert.match(yml, /scan "\$LAUNCH_DOCTOR_URL"/);
+  // The only push goes to the grades branch, never to the branch that was checked out.
+  const pushes = [...yml.matchAll(/git[^\n]*\bpush\b[^\n]*/g)].map((m) => m[0]);
+  assert.deepEqual(pushes, ['git -C "$dir" push --quiet origin "HEAD:refs/heads/$GRADES_BRANCH"']);
+  assert.match(yml, /GRADES_BRANCH: launch-doctor-grades/);
+});
+
+test('the badge address is built from a GitHub remote', async () => {
+  const { badgeUrl, githubRepo } = await import('../src/init.js');
+  assert.equal(githubRepo('https://github.com/acme/shop.git'), 'acme/shop');
+  assert.equal(githubRepo('git@github.com:acme/my.app.git\n'), 'acme/my.app');
+  assert.equal(githubRepo('https://gitlab.com/acme/shop.git'), null);
+  assert.equal(githubRepo(null), null);
+  assert.equal(badgeUrl('acme/shop'), 'https://raw.githubusercontent.com/acme/shop/launch-doctor-grades/badge.svg');
+});
+
+/** Git Bash on Windows (not WSL's bash.exe), bash elsewhere. */
+function findBash(): string | null {
+  if (process.platform !== 'win32') return 'bash';
+  const candidates = [
+    join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git', 'bin', 'bash.exe'),
+    join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'Git', 'bin', 'bash.exe'),
+  ];
+  return candidates.find((p) => existsSync(p)) ?? null;
+}
+
+/** The shell script of the monitor step called `name` (its `run: |` block, unindented). */
+function stepScript(yml: string, name: string): string {
+  const lines = yml.split('\n');
+  const start = lines.findIndex((l) => l.trim() === `- name: ${name}`);
+  assert.ok(start >= 0, `no step called ${name}`);
+  const runAt = lines.findIndex((l, i) => i > start && l.trim() === 'run: |');
+  const body: string[] = [];
+  for (const line of lines.slice(runAt + 1)) {
+    if (line.trim() && !line.startsWith('          ')) break;
+    body.push(line.slice(10));
+  }
+  return body.join('\n');
+}
+
+const bash = findBash();
+
+test('the monitor keeps the history on an orphan branch and never commits to the default branch', {
+  skip: !bash || !hasGit() ? 'needs bash and git' : false,
+}, async () => {
+  const { monitorTemplate } = await import('../src/init.js');
+  const { execFileSync, spawnSync: spawn } = await import('node:child_process');
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const yml = monitorTemplate();
+  const load = stepScript(yml, 'Load the grade history');
+  const save = stepScript(yml, 'Save the grade history to its branch');
+
+  const base = mkdtempSync(join(tmpdir(), 'ld-monitor-'));
+  const g = (cwd: string, ...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
+      cwd,
+      encoding: 'utf8',
+    }).trim();
+  const origin = join(base, 'origin.git');
+  g(base, 'init', '-q', '--bare', '-b', 'main', origin);
+  const work = join(base, 'work');
+  g(base, 'clone', '-q', origin, work);
+  g(work, 'checkout', '-q', '-b', 'main');
+  writeFileSync(join(work, 'app.ts'), 'export const a = 1;\n');
+  g(work, 'add', '.');
+  g(work, 'commit', '-q', '-m', 'app');
+  g(work, 'push', '-q', 'origin', 'main');
+  const mainBefore = g(origin, 'rev-parse', 'main');
+
+  const step = (script: string, runnerTemp: string) => {
+    const r = spawn(bash!, ['-e', '-c', script], {
+      cwd: work,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        GRADES_BRANCH: 'launch-doctor-grades',
+        RUNNER_TEMP: runnerTemp,
+        GIT_AUTHOR_NAME: 't',
+        GIT_AUTHOR_EMAIL: 't@example.com',
+        GIT_COMMITTER_NAME: 't',
+        GIT_COMMITTER_EMAIL: 't@example.com',
+      },
+    });
+    assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+    return r.stdout;
+  };
+  const record = (grade: string) => {
+    mkdirSync(join(work, '.launchdoctor'), { recursive: true });
+    const history = existsSync(join(work, '.launchdoctor', 'grades.json'))
+      ? JSON.parse(readFileSync(join(work, '.launchdoctor', 'grades.json'), 'utf8'))
+      : { entries: [] };
+    history.entries.push({ grade });
+    writeFileSync(join(work, '.launchdoctor', 'grades.json'), JSON.stringify(history));
+    writeFileSync(join(work, '.launchdoctor', 'badge.svg'), `<svg>${grade}</svg>`);
+  };
+
+  // First run: no branch yet, so it is created as an orphan with only the two files.
+  assert.match(step(load, join(base, 't1')), /starts the history/);
+  record('B');
+  step(save, join(base, 't1'));
+  const files = g(origin, 'ls-tree', '--name-only', 'launch-doctor-grades').split('\n');
+  assert.deepEqual(files.sort(), ['badge.svg', 'grades.json']);
+  assert.equal(g(origin, 'rev-list', '--count', 'launch-doctor-grades'), '1');
+  assert.equal(g(origin, 'rev-list', '--max-parents=0', 'launch-doctor-grades').split('\n').length, 1);
+  // No shared history with the default branch: merge-base finds nothing and exits with 1.
+  assert.equal(spawn('git', ['merge-base', 'main', 'launch-doctor-grades'], { cwd: origin }).status, 1);
+
+  // Next week, in a fresh checkout: the history is loaded, extended, and pushed on top.
+  rmSync(join(work, '.launchdoctor'), { recursive: true, force: true });
+  step(load, join(base, 't2'));
+  assert.deepEqual(JSON.parse(readFileSync(join(work, '.launchdoctor', 'grades.json'), 'utf8')).entries, [
+    { grade: 'B' },
+  ]);
+  record('A');
+  step(save, join(base, 't2'));
+  assert.equal(g(origin, 'rev-list', '--count', 'launch-doctor-grades'), '2');
+  assert.equal(g(origin, 'show', 'launch-doctor-grades:badge.svg'), '<svg>A</svg>');
+
+  // Nothing changed: no new commit. And the default branch was never touched.
+  step(save, join(base, 't3'));
+  assert.equal(g(origin, 'rev-list', '--count', 'launch-doctor-grades'), '2');
+  assert.equal(g(origin, 'rev-parse', 'main'), mainBefore);
+  assert.equal(
+    g(origin, 'for-each-ref', '--format=%(refname)').split('\n').sort().join(' '),
+    ['refs/heads/launch-doctor-grades', 'refs/heads/main'].join(' '),
+  );
 });

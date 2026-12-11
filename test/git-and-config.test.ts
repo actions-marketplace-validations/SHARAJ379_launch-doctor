@@ -58,7 +58,7 @@ test('Python projects are understood too', async () => {
     makeProject({
       'requirements.txt': 'flask==3.0\nsupabase>=2.0\nopenai\nsentry-sdk[flask]\n',
       'app.py':
-        'from flask import Flask\nfrom supabase import create_client\nimport openai\napp = Flask(__name__)\n@app.post("/api/ask")\ndef ask():\n    return openai.chat.completions.create(model="gpt-5", messages=[])\n',
+        'from flask import Flask\nfrom supabase import create_client\nimport openai\nimport sentry_sdk\napp = Flask(__name__)\n@app.post("/api/ask")\ndef ask():\n    return openai.chat.completions.create(model="gpt-5", messages=[])\n',
       'schema.sql': 'create table users (id uuid primary key, email text);\n',
     }),
     { offline: true, useGit: false },

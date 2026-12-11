@@ -94,3 +94,52 @@ test('urlPathOf and matcherCovers', () => {
   assert.equal(matcherCovers(['/dashboard/:path*'], '/api/chat'), false);
   assert.equal(matcherCovers(null, '/api/chat'), true);
 });
+
+for (const [name, call] of [
+  ['structured-output parse', "o.beta.chat.completions.parse({ model: 'x', messages: [] })"],
+  ['Responses API parse', "o.responses.parse({ model: 'x', input: 'hi' })"],
+  ['chat stream helper', "o.chat.completions.stream({ model: 'x', messages: [] })"],
+  ['embeddings', "o.embeddings.create({ model: 'x', input: 'hi' })"],
+  ['transcription', "o.audio.transcriptions.create({ model: 'whisper-1', file: f })"],
+  ['image edit', "o.images.edit({ model: 'x', prompt: 'hi' })"],
+] as const) {
+  test(`an open route that calls the ${name} API is flagged as a paid endpoint`, async () => {
+    const found = await run({
+      'package.json': pkg(),
+      'src/app/api/x/route.ts': `import OpenAI from 'openai';\nconst o = new OpenAI();\nexport async function POST(r: Request) {\n  const f = await r.json();\n  return Response.json(await ${call});\n}\n`,
+    });
+    assert.ok(found.includes('ai-endpoint-no-auth'));
+  });
+}
+
+test('an open FastAPI route using the older openai.ChatCompletion.create is flagged', async () => {
+  const found = await run({
+    'requirements.txt': 'fastapi\nopenai==0.28\n',
+    'main.py':
+      'import openai\nfrom fastapi import FastAPI\napp = FastAPI()\n\n@app.post("/generate")\nasync def gen(prompt: str):\n    return openai.ChatCompletion.create(model="gpt-4", messages=[{"role": "user", "content": prompt}])\n',
+  });
+  assert.ok(found.includes('ai-endpoint-no-auth'));
+});
+
+test('an open FastAPI route using openai.Image.create is flagged', async () => {
+  const found = await run({
+    'requirements.txt': 'fastapi\nopenai==0.28\n',
+    'main.py':
+      'import openai\nfrom fastapi import FastAPI\napp = FastAPI()\n\n@app.post("/img")\nasync def img(prompt: str):\n    return openai.Image.create(prompt=prompt)\n',
+  });
+  assert.ok(found.includes('ai-endpoint-no-auth'));
+});
+
+for (const [name, call] of [
+  ['Mongoose-style Image.create', 'Image.create({ url: b.url })'],
+  ['Sequelize-style Embedding.create', 'Embedding.create({ docId: b.id, vector: b.vector })'],
+  ['Completion.create on an app model', 'Completion.create({ text: b.text })'],
+] as const) {
+  test(`an open route that only saves a record with ${name} is not flagged as a paid AI endpoint`, async () => {
+    const found = await run({
+      'package.json': pkg(),
+      'src/app/api/x/route.ts': `import { Image, Embedding, Completion } from '@/models';\nexport async function POST(r: Request) {\n  const b = await r.json();\n  return Response.json(await ${call});\n}\n`,
+    });
+    assert.ok(!found.includes('ai-endpoint-no-auth'));
+  });
+}

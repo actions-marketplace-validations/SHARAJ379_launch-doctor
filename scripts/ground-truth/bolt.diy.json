@@ -1,0 +1,114 @@
+{
+  "app": "bolt.diy",
+  "labelled": "2026-12-06, by reading the code at the pinned commit in scripts/corpus.json",
+  "findings": [
+    {
+      "rule": "public-secret-variable",
+      "label": "real",
+      "file": "app/components/@settings/tabs/github/components/GitHubConnection.tsx",
+      "lines": [
+        70,
+        70
+      ],
+      "note": "Browser code reads import.meta.env.VITE_GITHUB_ACCESS_TOKEN, so a token set at build time is in the bundle."
+    },
+    {
+      "rule": "public-secret-variable",
+      "label": "real",
+      "file": "app/components/@settings/tabs/gitlab/components/GitLabConnection.tsx",
+      "lines": [
+        90,
+        90
+      ],
+      "note": "Same for VITE_GITLAB_ACCESS_TOKEN."
+    },
+    {
+      "rule": "public-secret-variable",
+      "label": "real",
+      "file": "app/components/@settings/tabs/vercel/components/VercelConnection.tsx",
+      "lines": [
+        30,
+        30
+      ],
+      "note": "Same for VITE_VERCEL_ACCESS_TOKEN."
+    },
+    {
+      "rule": "public-secret-variable",
+      "label": "real",
+      "file": "app/components/@settings/tabs/netlify/components/NetlifyConnection.tsx",
+      "lines": [
+        62,
+        62
+      ],
+      "note": "Same for VITE_NETLIFY_ACCESS_TOKEN."
+    },
+    {
+      "rule": "public-secret-variable",
+      "label": "real",
+      "file": "app/lib/services/connectorActivation.ts",
+      "lines": [
+        126,
+        126
+      ],
+      "note": "Same for VITE_SUPABASE_ACCESS_TOKEN."
+    },
+    {
+      "rule": "env-committed",
+      "label": "real",
+      "file": ".env.production",
+      "note": "A committed .env.production with empty values (a warning: nothing leaked, but real values would be committed)."
+    },
+    {
+      "rule": "ai-endpoint-no-auth",
+      "label": "unsure",
+      "file": "app/routes/api.chat.ts",
+      "lines": [
+        400,
+        520
+      ],
+      "note": "No sign-in check, but bolt.diy is a self-hosted single-user tool and keys come from the caller's cookie; whether server keys are spent depends on how it is deployed."
+    },
+    {
+      "rule": "ai-endpoint-no-auth",
+      "label": "unsure",
+      "file": "app/routes/api.enhancer.ts",
+      "lines": [
+        20,
+        60
+      ],
+      "note": "As above."
+    },
+    {
+      "rule": "ai-endpoint-no-auth",
+      "label": "unsure",
+      "file": "app/routes/api.llmcall.ts",
+      "lines": [
+        80,
+        140
+      ],
+      "note": "As above."
+    },
+    {
+      "rule": "no-error-tracking",
+      "label": "real",
+      "note": "No error-tracking library (Sentry, Bugsnag, Rollbar, ...) in any manifest."
+    },
+    {
+      "rule": "no-social-preview",
+      "label": "real",
+      "note": "No og:image in the app."
+    },
+    {
+      "rule": "hardcoded-localhost",
+      "label": "unsure",
+      "file": "app/components/@settings/tabs/mcp/McpTab.tsx",
+      "lines": [
+        21,
+        21
+      ],
+      "note": "The first hit is an example MCP server config; local LLM defaults (Ollama, LM Studio) are intended for a tool that usually runs locally."
+    }
+  ],
+  "misses": [],
+  "outOfScope": []
+}

@@ -1,0 +1,113 @@
+{
+  "app": "codelab-friendlychat-web",
+  "labelled": "2026-12-06, by reading the code at the pinned commit in scripts/corpus.json",
+  "findings": [
+    {
+      "rule": "firebase-open-rules",
+      "label": "real",
+      "file": "angularfire-start/firestore.rules",
+      "lines": [
+        1,
+        40
+      ],
+      "note": "Rules allow writes with no condition (the codelab starting point)."
+    },
+    {
+      "rule": "firebase-open-rules",
+      "label": "real",
+      "file": "appcheck-start/firestore.rules",
+      "lines": [
+        1,
+        40
+      ],
+      "note": "\"allow write;\" on fcmTokens: anyone can write."
+    },
+    {
+      "rule": "firebase-open-rules",
+      "label": "real",
+      "file": "appcheck/firestore.rules",
+      "lines": [
+        1,
+        40
+      ],
+      "note": "\"allow write;\" on fcmTokens: anyone can write."
+    },
+    {
+      "rule": "firebase-open-rules",
+      "label": "real",
+      "file": "cloud-functions-start/firestore.rules",
+      "lines": [
+        1,
+        40
+      ],
+      "note": "\"allow write;\" on fcmTokens: anyone can write."
+    },
+    {
+      "rule": "firebase-open-rules",
+      "label": "real",
+      "file": "cloud-functions/firestore.rules",
+      "lines": [
+        1,
+        40
+      ],
+      "note": "\"allow write;\" on fcmTokens: anyone can write."
+    },
+    {
+      "rule": "firebase-open-rules",
+      "label": "real",
+      "file": "performance-monitoring-start/firestore.rules",
+      "lines": [
+        1,
+        40
+      ],
+      "note": "\"allow write;\" on fcmTokens: anyone can write."
+    },
+    {
+      "rule": "firebase-open-rules",
+      "label": "real",
+      "file": "performance-monitoring/firestore.rules",
+      "lines": [
+        1,
+        40
+      ],
+      "note": "\"allow write;\" on fcmTokens: anyone can write."
+    },
+    {
+      "rule": "firebase-open-rules",
+      "label": "real",
+      "file": "web/firestore.rules",
+      "lines": [
+        1,
+        40
+      ],
+      "note": "\"allow write;\" on fcmTokens (web/firestore.rules:23): anyone can write."
+    },
+    {
+      "rule": "no-error-tracking",
+      "label": "real",
+      "note": "No error-tracking library (Sentry, Bugsnag, Rollbar, ...) in any manifest."
+    },
+    {
+      "rule": "no-privacy-policy",
+      "label": "real",
+      "note": "No privacy page."
+    },
+    {
+      "rule": "no-terms",
+      "label": "real",
+      "note": "No terms page."
+    },
+    {
+      "rule": "no-account-deletion",
+      "label": "real",
+      "note": "No account deletion (the deleteUser hits are in a bundled Firebase SDK)."
+    },
+    {
+      "rule": "no-social-preview",
+      "label": "real",
+      "note": "No og:image."
+    }
+  ],
+  "misses": [],
+  "outOfScope": []
+}

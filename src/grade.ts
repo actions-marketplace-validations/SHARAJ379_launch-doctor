@@ -1,4 +1,4 @@
-import type { CategoryResult, CheckOutput, Finding, Grade, Report, Severity } from './types.js';
+import type { CategoryResult, CheckOutput, Finding, Grade, GroupGrade, Report, Severity } from './types.js';
 import { plural } from './util.js';
 
 const CRITICAL_COST = 50;
@@ -22,7 +22,31 @@ export function toGrade(score: number): Grade {
   return 'F';
 }
 
-export function overall(categories: CategoryResult[]) {
+/** The verdict when nothing was found: a statement about this scan, not about the app. */
+export const CLEAN_VERDICT = 'Nice work: no problems found in what this scan checked';
+
+/** The verdict for a folder with next to no code: finding nothing there means nothing. */
+export const TOO_LITTLE_VERDICT = 'Too little code here to judge: finding no problems does not mean the app is ready';
+
+/** "B (82/100)", or "not graded" when there is no grade. */
+export const gradeAndScore = (state: { grade: string | null; score: number | null }): string =>
+  state.grade === null || state.score === null ? 'not graded' : `${state.grade} (${state.score}/100)`;
+
+/** The overall grade as shown: "-" when the scan had too little to grade. */
+export const gradeText = (report: Pick<Report, 'grade' | 'ungraded'>): string =>
+  report.ungraded ? '-' : (report.grade ?? '-');
+
+/**
+ * The verdict with warnings and no critical issue. An A needs every warning fixed, so that is the number. `grades`
+ * are the grades shown with it: "Almost ready" is only for a B, so one C or D among them reads "Getting there".
+ */
+export function warningsVerdict(warnings: number, grades: (Grade | null | undefined)[]): string {
+  const lead = grades.some((g) => g === 'C' || g === 'D') ? 'Getting there' : 'Almost ready';
+  return `${lead}: fix ${plural(warnings, 'thing')} to get an A`;
+}
+
+/** The score of a list of categories and the counts behind it. */
+function tally(categories: CategoryResult[]) {
   const scored = categories.filter((c) => c.applicable && c.score !== null);
   const totalWeight = scored.reduce((sum, c) => sum + c.weight, 0);
   let score = totalWeight
@@ -39,14 +63,36 @@ export function overall(categories: CategoryResult[]) {
   if (critical > 0) score = Math.min(score, CRITICAL_CAP);
   else if (warning > 0) score = Math.min(score, 89);
 
-  const verdict =
-    critical > 0
-      ? `Not ready to launch: fix ${plural(critical, 'critical issue')} first`
-      : warning > 0
-        ? `Almost ready: ${plural(warning, 'thing')} to improve`
-        : 'Looks ready to launch';
+  return { score, grade: toGrade(score), counts: { critical, warning, manual, baseline: 0 } };
+}
 
-  return { score, grade: toGrade(score), verdict, counts: { critical, warning, manual, baseline: 0 } };
+export function overall(categories: CategoryResult[]) {
+  const { score, grade, counts } = tally(categories);
+  // A live-site scan has neither of the two groups, so there the overall grade decides.
+  const groups = Object.values(GRADE_GROUPS).map((ids) => groupGrade(categories, ids).grade);
+
+  const verdict =
+    counts.critical > 0
+      ? `Not ready to launch: fix ${plural(counts.critical, 'critical issue')} first`
+      : counts.warning > 0
+        ? warningsVerdict(counts.warning, [grade, ...groups])
+        : CLEAN_VERDICT;
+
+  return { score, grade, verdict, counts };
+}
+
+/** The two headline grades: the categories each one covers. */
+export const GRADE_GROUPS = {
+  security: ['secrets', 'database', 'access', 'payments', 'costs', 'dependencies'],
+  launch: ['email', 'monitoring', 'legal', 'first-impressions'],
+} as const;
+
+/** One group's grade, with the same rules as the overall grade. Null when none of its categories applied. */
+export function groupGrade(categories: CategoryResult[], ids: readonly string[]): GroupGrade {
+  const group = categories.filter((c) => ids.includes(c.id));
+  if (!group.some((c) => c.applicable && c.score !== null)) return { score: null, grade: null };
+  const { score, grade } = tally(group);
+  return { score, grade };
 }
 
 /** New findings at or above a severity level: the ones that should fail a CI run. Baseline findings don't count. */

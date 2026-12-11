@@ -1,0 +1,25 @@
+{
+  "app": "roomGPT",
+  "labelled": "2026-12-06, by reading the code at the pinned commit in scripts/corpus.json",
+  "findings": [
+    {
+      "rule": "ai-endpoint-no-auth",
+      "label": "unsure",
+      "file": "app/generate/route.ts",
+      "lines": [15, 15],
+      "note": "Anyone can start a paid Replicate run through this route (labelled 2026-12-09). It is a public demo by design with a limit of 5 a day per IP, set only when Redis is configured."
+    },
+    {
+      "rule": "no-error-tracking",
+      "label": "real",
+      "note": "No error-tracking library (Sentry, Bugsnag, Rollbar, ...) in any manifest."
+    },
+    {
+      "rule": "no-error-boundary",
+      "label": "real",
+      "note": "No app/error.tsx or global-error.tsx."
+    }
+  ],
+  "misses": [],
+  "outOfScope": []
+}

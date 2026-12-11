@@ -1,13 +1,16 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { type KeyPattern, matchKeys } from './checks/secrets.js';
-import { gitArgs, isRealEnvPath, type ProjectContext } from './project.js';
+import { type KeyPattern, leakPlaybook, matchKeys, rotateHint, usageLink } from './checks/secrets.js';
+import { git, gitArgs, SAFE_DIFF } from './git.js';
+import { isRealEnvPath, type ProjectContext } from './project.js';
 import type { Finding } from './types.js';
 import { mask } from './util.js';
 
 export const DEFAULT_HISTORY_DEPTH = 500;
 /** Stop reading git output after this many bytes, so huge repos don't take forever. */
 export const HISTORY_BYTE_CAP = 64 * 1024 * 1024;
+/** And after this long, whatever has been read by then. */
+const HISTORY_TIMEOUT_MS = 120_000;
 
 interface HistoryHit {
   pattern: KeyPattern;
@@ -20,6 +23,12 @@ export interface HistoryResult {
   findings: Finding[];
   commitsScanned: number;
   truncated: boolean;
+  /** The repository is a shallow clone, so older commits are not here to be searched. */
+  shallow?: true;
+  /** git could not be run safely in this repository, so no commit was read. */
+  unread?: true;
+  /** Removed keys beyond the ones listed. */
+  more: number;
 }
 
 /**
@@ -28,9 +37,9 @@ export interface HistoryResult {
  * left out, because the normal scan already reports them.
  */
 export async function scanHistory(ctx: ProjectContext, depth = DEFAULT_HISTORY_DEPTH): Promise<HistoryResult> {
-  if (!ctx.gitRoot) return { findings: [], commitsScanned: 0, truncated: false };
+  if (!ctx.gitRoot) return { findings: [], commitsScanned: 0, truncated: false, more: 0 };
 
-  const args = gitArgs([
+  const args = gitArgs(ctx.root, [
     'log',
     '-p',
     '--all',
@@ -38,10 +47,17 @@ export async function scanHistory(ctx: ProjectContext, depth = DEFAULT_HISTORY_D
     '-U0',
     `--max-count=${depth}`,
     '--pretty=format:commit %H',
-    '--no-ext-diff',
+    ...SAFE_DIFF,
   ]);
+  // null: this repository's config can't be made safe to run git in (see src/git.ts).
+  if (!args) return { findings: [], commitsScanned: 0, truncated: false, unread: true, more: 0 };
   const child = spawn('git', args, { cwd: ctx.root, stdio: ['ignore', 'pipe', 'ignore'] });
   const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    child.kill();
+  }, HISTORY_TIMEOUT_MS);
 
   const hits = new Map<string, HistoryHit>();
   let commit = '';
@@ -73,6 +89,8 @@ export async function scanHistory(ctx: ProjectContext, depth = DEFAULT_HISTORY_D
     }
   }
   await new Promise((resolve) => (child.exitCode !== null ? resolve(null) : child.once('close', resolve)));
+  clearTimeout(timer);
+  if (timedOut) truncated = true;
 
   // What's in the code today is reported by the normal scan (real .env files are meant to hold keys).
   const current = ctx.files
@@ -80,12 +98,19 @@ export async function scanHistory(ctx: ProjectContext, depth = DEFAULT_HISTORY_D
     .map((f) => f.content)
     .join('\n');
   const findings: Finding[] = [];
+  let more = 0;
   for (const hit of hits.values()) {
     if (current.includes(hit.value)) continue;
-    if (findings.length >= 10) break;
-    findings.push(historyFinding(hit));
+    if (findings.length >= 10) more++;
+    else findings.push(historyFinding(hit));
   }
-  return { findings, commitsScanned: commits, truncated };
+  const last = findings[findings.length - 1];
+  if (more && last) {
+    last.title += ` (and ${more} more)`;
+    last.fixPrompt += `\nThere are ${more} more removed keys in the history: run the scan again once these are rotated.`;
+  }
+  const shallow = git(ctx.root, ['rev-parse', '--is-shallow-repository'])?.trim() === 'true';
+  return { findings, commitsScanned: commits, truncated, more, ...(shallow ? { shallow } : {}) };
 }
 
 function historyFinding(hit: HistoryHit): Finding {
@@ -97,10 +122,17 @@ function historyFinding(hit: HistoryHit): Finding {
     title: `Secret still in git history: ${hit.pattern.name} (commit ${short}, ${hit.path})`,
     why: `This ${hit.pattern.name} (${shown}) was removed from your code, but it's still in commit ${short}. Anyone who can clone the repo can dig it out, so it has to be treated as leaked.`,
     location: { file: hit.path },
+    display: {
+      title: `Anyone who can clone the repo can use your ${hit.pattern.name}: it is still in git history`,
+      reason: `added in commit ${short}`,
+      rotate: rotateHint(hit.pattern),
+      ...(usageLink(hit.pattern.id) ? { usage: usageLink(hit.pattern.id) } : {}),
+    },
     fixPrompt:
       `Commit ${short} in my git history added a ${hit.pattern.name} (it starts with "${shown}") to ${hit.path}. The code no longer has it, but the history does. Please:\n` +
       `1. Walk me through revoking this key and creating a new one (${hit.pattern.rotate}), and make sure the new one lives only in an environment variable.\n` +
       `2. Optionally, explain how to remove it from the history with git filter-repo (for example "git filter-repo --replace-text replacements.txt"), what that means for everyone else who has a clone, and that I'll need to force-push.\n` +
-      `Rotating the key matters most: rewriting history doesn't help if someone already copied it.`,
+      `Rotating the key matters most: rewriting history doesn't help if someone already copied it.` +
+      leakPlaybook({ usage: usageLink(hit.pattern.id), from: 'history' }),
   };
 }
