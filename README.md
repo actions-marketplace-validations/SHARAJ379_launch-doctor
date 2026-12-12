@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/SHARAJ379/Launch-Doctor/main/assets/logo.png" alt="Launch Doctor logo" width="96" height="96">
+</p>
+
 # Launch Doctor
 
 A pre-launch checkup for apps built with AI coding tools: one command, an A-F grade, and a fix prompt for every problem.
