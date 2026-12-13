@@ -7,11 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.14] - 2026-12-13
+
+A release about guessable signing secrets and open AI endpoints. A project that passed with 0.4.13 can now fail `--ci`: both changes under Fixed can add findings, and both can add critical ones.
+
+### If you used 0.4.13
+
+- **A guessable secret written straight into a signing call is now critical**, and more kinds of paid AI call are recognised on open endpoints.
+- **If you installed hooks, run `npx launch-doctor@0.4.14 init --hooks --upgrade`.** Hooks you already have keep the old version until you do.
+
 ### Added
 - A new logo and a social preview image in `assets/`, and the logo at the top of the README. The images are not part of the npm package.
 
 ### Fixed
-- An open endpoint that calls a paid AI API is now flagged for more call styles: `chat.completions.parse` and `.stream`, `responses.parse` and `.stream`, embeddings, audio transcription and translation, image edits and variations, legacy `completions.create`, and the older Python `openai.ChatCompletion.create`. Before, only `create`-style chat, `images.generate` and speech calls were recognised. The older Python names count only with the `openai.` prefix, so an app model called `Image` or `Embedding` is not mistaken for a paid call. Thanks to Arihant Kaul (#122) for the original change.
+- An open endpoint that calls a paid AI API is now flagged for more call styles: `chat.completions.parse` and `.stream`, `responses.parse` and `.stream`, embeddings, audio transcription and translation, image edits and variations, legacy `completions.create`, and the older Python `openai.ChatCompletion.create`. Before, only `create`-style chat, `images.generate` and speech calls were recognised. The older Python names count only with the `openai.` prefix, so an app model called `Image` or `Embedding` is not mistaken for a paid call. Thanks to Arihant Kaul (#122) for adding the extra call styles; the `openai.` prefix requirement followed in #123.
+- **Guessable secrets that sign logins are reported.** A value such as `supersecretkey`, `changeme`, `keyboard cat` or `password123` passed straight to a call that signs (`jwt.sign`, `jwt.encode`, jose `SignJWT`, a framework JWT set-up, an express-session or cookie-session secret, `cookieParser`) in server code is now critical (it was missed): anyone can forge a login. A `process.env.JWT_SECRET || "supersecretkey"` fallback stays a warning, and says that it is only exploitable if the variable is not set in production. The same guessable value for a token or session secret in a `docker-compose` file is a warning (`weak-secret-value`). Tests, docs, examples, `.env.example` and development or test Compose files are never reported, and a weak admin password or API key stays a warning. (#121)
 
 ## [0.4.13] - 2026-12-10
 
@@ -502,7 +512,8 @@ First release.
 - `.launchdoctorignore` for silencing findings by id or skipping paths.
 - Support for JavaScript / TypeScript and Python projects.
 
-[Unreleased]: https://github.com/SHARAJ379/Launch-Doctor/compare/v0.4.13...HEAD
+[Unreleased]: https://github.com/SHARAJ379/Launch-Doctor/compare/v0.4.14...HEAD
+[0.4.14]: https://github.com/SHARAJ379/Launch-Doctor/compare/v0.4.13...v0.4.14
 [0.4.13]: https://github.com/SHARAJ379/Launch-Doctor/compare/v0.4.12...v0.4.13
 [0.4.12]: https://github.com/SHARAJ379/Launch-Doctor/compare/v0.4.11...v0.4.12
 [0.4.11]: https://github.com/SHARAJ379/Launch-Doctor/compare/v0.4.10...v0.4.11

@@ -87,6 +87,7 @@ export const FIX_RULES: Record<string, FixRule> = {
   'lemonsqueezy-api-key': key(),
   'database-password': key('first', 'about 30 min', 'project'),
   'hardcoded-fallback-secret': code('server-auth', 'about 30 min', 'file'),
+  'weak-secret-value': code('server-auth', 'about 30 min', 'file'),
   'supabase-service-role-key': key('first', 'about 30 min', 'project'),
   'public-secret-variable': key('first', 'about 30 min'),
   'env-committed': key('first', 'about 30 min', 'project'),

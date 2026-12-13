@@ -274,6 +274,16 @@ export const RULE_EXPLANATIONS: Record<string, RuleExplanation> = {
       'Require sign-in and mail only that person, or add a captcha. A rate limit helps but is not enough alone.',
     falsePositiveHint: `A captcha or bot check set up at your host or gateway can't be seen from the code. ${IGNORE_HINT}`,
   },
+  'weak-secret-value': {
+    title: 'A secret set to a value anyone can guess',
+    whyItMatters:
+      'Values like "supersecretkey" or "changeme" are the first thing an attacker tries. If your app signs logins or sessions with one, they can forge a login as any user.',
+    howToConfirm:
+      'Look at the value in the file named in the finding and check whether production uses it or a real secret from your host.',
+    howToFix:
+      "Generate a long random value (openssl rand -base64 48), set it in your host's environment settings, read it from there, and stop the app at start-up if it is missing.",
+    falsePositiveHint: `A Compose file that is only used for local development can be flagged. ${IGNORE_HINT}`,
+  },
   'hardcoded-fallback-secret': {
     title: 'Secret written into the code',
     whyItMatters:

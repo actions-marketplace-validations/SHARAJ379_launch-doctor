@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - run: npx --yes launch-doctor@0.4.13 --ci
+      - run: npx --yes launch-doctor@0.4.14 --ci
 ```
 
 - **Severity gating:** By default, `--ci` exits with code 1 only on critical findings. Add `--fail-on warning` to fail builds on warnings as well.
@@ -68,7 +68,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: SHARAJ379/Launch-Doctor@v0.4.13 # or a commit SHA; v0 moves with every release
+      - uses: SHARAJ379/Launch-Doctor@v0.4.14 # or a commit SHA; v0 moves with every release
 ```
 
 | Input | Default | Description |
