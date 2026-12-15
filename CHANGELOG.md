@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.15] - 2026-12-15
+
+A release about Express projects. Launch Doctor now reads Express code across files, so a project that passed with 0.4.14 can now fail `--ci`.
+
+### If you used 0.4.14
+
+- **Handlers passed by name and routers mounted from other files are now analysed.** Before, those routes were skipped. Some projects will get new findings, including new "needs manual review" items and new `missing-ownership-check` warnings, and `--ci` can fail on a project that passed before.
+- **Some false alarms go away.** `api-write-no-auth` and `api-list-no-auth` no longer fire on routes behind a protected router that lives in another file.
+- **New command:** `launch-doctor report-false-alarm` prints a link to a prefilled GitHub issue. It sends nothing.
+- If you installed hooks, run `npx launch-doctor@0.4.15 init --hooks --upgrade`. Hooks you already have keep the old version until you do.
+
 ### Added
 - `launch-doctor report-false-alarm [finding id] [folder]` prints a link to a prefilled GitHub issue. It opens nothing and sends nothing. The text holds only the Launch Doctor version, the check id and title, the severity and the flagged file's extension, never code, paths or secret values.
 

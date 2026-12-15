@@ -6,7 +6,7 @@ This page maps the checks to the [OWASP Top 10 (2021 edition)](https://owasp.org
 
 How to read it:
 
-- **Checked today** names specific patterns that are looked for, in released versions (0.4.14 at the time of writing). Each one is a heuristic over the code or, for `scan <url>`, over what a site returns. Heuristics miss things and sometimes flag safe code. "Some access-control patterns" means exactly those patterns, not access control as a whole.
+- **Checked today** names specific patterns that are looked for, in released versions (0.4.15 at the time of writing). Each one is a heuristic over the code or, for `scan <url>`, over what a site returns. Heuristics miss things and sometimes flag safe code. "Some access-control patterns" means exactly those patterns, not access control as a whole.
 - **Planned** points to a milestone in the [roadmap](roadmap.md). A plan is not a feature: nothing in that column is built until the roadmap says so.
 - **Not covered** is stated plainly, including the cases where no milestone is planned.
 
