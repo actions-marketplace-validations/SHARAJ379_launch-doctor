@@ -2,7 +2,7 @@
   "name": "launch-doctor",
   "version": "0.4.14",
   "mcpName": "io.github.SHARAJ379/launch-doctor",
-  "description": "A pre-launch checkup for vibe-coded apps. Grades your project A-F on secrets, database safety, payments, AI costs, email, error tracking, legal pages and first impressions, with a copy-paste fix prompt for every issue.",
+  "description": "Pre-launch checklist CLI and MCP server for vibe-coded, AI-generated apps: looks for common security and launch mistakes (leaked secrets, open databases, unverified payments, unprotected AI endpoints) and gives a fix prompt for each. Not a security audit.",
   "type": "module",
   "bin": {
     "launch-doctor": "dist/src/bin.cjs"
@@ -46,6 +46,9 @@
     "launch-readiness",
     "production-readiness",
     "vibe-coding",
+    "ai-generated-code",
+    "pre-launch",
+    "launch-checklist",
     "security",
     "secrets",
     "supabase",

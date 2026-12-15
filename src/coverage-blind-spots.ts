@@ -72,6 +72,48 @@ export const BLIND_SPOTS: BlindSpot[] = [
     applies: (c) => c.ran.has('access'),
   },
   {
+    id: 'route-chains',
+    text: 'Chained routes such as app.route("/notes").post(...) are not analysed.',
+    readme: 'Chained routes such as',
+    applies: (c) => c.ran.has('access'),
+  },
+  {
+    id: 'fastify-plugins',
+    text: 'Fastify plugins are not analysed: routes registered as fastify.post(...), and prefixes or sign-in added with register.',
+    readme: 'Fastify plugins are not analysed',
+    applies: (c) => c.ran.has('access'),
+  },
+  {
+    id: 'route-object-names',
+    text: 'Routes are read on objects named app, router, routes or ending in Router; others, such as authRoutes, are not analysed.',
+    readme: 'Routes are read on objects named',
+    applies: (c) => c.ran.has('access'),
+  },
+  {
+    id: 'class-controllers',
+    text: 'Methods of class controllers passed as handlers are not followed; they are listed as not checked.',
+    readme: 'Methods of class controllers',
+    applies: (c) => c.ran.has('access'),
+  },
+  {
+    id: 'followed-unowned',
+    text: 'On a route judged only because a named handler or mounted router was followed, a record with no owner field is taken to be shared.',
+    readme: 'a record with no owner field is taken to be shared',
+    applies: (c) => c.ran.has('access'),
+  },
+  {
+    id: 'followed-email-owner',
+    text: 'On those routes, ownership by email address (such as customerEmail) is not recognised.',
+    readme: 'The same applies to ownership by email address',
+    applies: (c) => c.ran.has('access'),
+  },
+  {
+    id: 'nested-create',
+    text: "Creating a record under another user's parent, such as a task on someone else's board, is not checked.",
+    readme: "Creating a record under another user's parent",
+    applies: (c) => c.ran.has('access'),
+  },
+  {
     id: 'code-vulnerabilities',
     text: 'It does not look for XSS, SQL injection, CSRF, SSRF or similar code-level vulnerabilities.',
     readme: "It doesn't look for XSS, SQL injection, CSRF, SSRF or similar code-level vulnerabilities",

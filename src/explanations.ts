@@ -718,6 +718,7 @@ function webhookRules(name: string, prefix: string): Record<string, RuleExplanat
 export const CHECKLIST_IDS = new Set([
   'server-actions-middleware-only',
   'test-other-users-data',
+  'express-unresolved',
   'spending-limits',
   'twilio-geo',
   'supabase-rls-dashboard',

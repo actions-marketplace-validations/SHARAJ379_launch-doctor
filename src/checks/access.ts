@@ -1,4 +1,6 @@
 import { bodyAfterParams, edgeUnits, findUnits, type Unit } from '../access.js';
+import type { Unresolved } from '../express.js';
+import { canBeOwned } from '../ownership.js';
 import { AUTH_CHECK_RE, detectAuth } from '../detect.js';
 import type { ProjectContext, SourceFile } from '../project.js';
 import { matchBracket, matcherCovers, withoutImports } from '../routes.js';
@@ -779,6 +781,7 @@ export const accessCheck: Check = {
     'jwt-none-algorithm',
     'supabase-getsession-server',
     'test-other-users-data',
+    'express-unresolved',
     'server-actions-middleware-only',
   ],
   run(ctx) {
@@ -797,11 +800,13 @@ export const accessCheck: Check = {
     const devOnly = devOnlyRouters(ctx);
     const notDevOnly = (f: SourceFile) =>
       !devOnly.has(f.path.replace(/^.*\//, '').replace(/\.py$/, '')) || !f.path.endsWith('.py');
+    const unresolved: Unresolved[] = [];
     const units = findUnits(
       ctx,
       (f) => server(f) && notDevOnly(f),
       (f) => isRouteLike(f) || f.path.endsWith('.py'),
       projectPythonAuth,
+      unresolved,
     );
     const authLib = detectAuth(ctx);
     const hasAccounts =
@@ -812,7 +817,15 @@ export const accessCheck: Check = {
     const usesClerk = ctx.uses('@clerk/');
 
     const usesTokens = ctx.usesAny(['jsonwebtoken', 'jose', 'jwt-decode', 'pyjwt', 'python-jose']);
-    if (!units.length && !sqlFiles.length && !hasAccounts && !usesSupabase && !usesClerk && !usesTokens)
+    if (
+      !units.length &&
+      !unresolved.length &&
+      !sqlFiles.length &&
+      !hasAccounts &&
+      !usesSupabase &&
+      !usesClerk &&
+      !usesTokens
+    )
       return notApplicable('No API routes, Server Actions or user accounts found');
 
     const out: CheckOutput = emptyOutput();
@@ -992,7 +1005,7 @@ export const accessCheck: Check = {
       MAX_PER_ID,
       openRoutes.map((u) => `${label(u)} (${u.file.path})`),
     );
-    if (hasAccounts && writeUnits.length && !openRoutes.length && !admins.length)
+    if (hasAccounts && writeUnits.length && !openRoutes.length && !admins.length && !unresolved.length)
       out.passed.push('Endpoints that change data check who is calling');
 
     // 2b. Endpoints that hand every user, subscriber or order to anyone.
@@ -1046,6 +1059,8 @@ export const accessCheck: Check = {
         if (originOf(l.id, u) !== 'request') continue;
         lookupsSeen++;
         if (!l.mutation && PUBLIC_MODEL.test(l.model)) continue;
+        // A newly followed route: a record that no user can own is shared, not someone else's.
+        if (u.followed && l.model && !canBeOwned(ctx, l.model)) continue;
         // The query is scoped, ownership is compared, or the handler ties the work to the caller somewhere else:
         // an earlier scoped lookup of the same record, or a helper called with the caller's id
         // (deleteDocument({ id, userId: ctx.user.id })), which usually means the check happens there.
@@ -1081,7 +1096,7 @@ export const accessCheck: Check = {
       MAX_PER_ID,
       unscoped.map((x) => `${label(x.u)} (${x.u.file.path})`),
     );
-    if (lookupsSeen && !unscoped.length)
+    if (lookupsSeen && !unscoped.length && !unresolved.length)
       out.passed.push('Records looked up by id are checked against the signed-in user');
 
     // 4. Roles and plans read from metadata the user can edit.
@@ -1269,7 +1284,7 @@ export const accessCheck: Check = {
       MAX_PER_ID,
       massFiles.map((h) => h.file.path),
     );
-    if (!massHits.length && (writeUnits.length || actions.some((u) => writes(u, env))))
+    if (!massHits.length && !unresolved.length && (writeUnits.length || actions.some((u) => writes(u, env))))
       out.passed.push('Request bodies are not saved to the database as-is');
 
     // 6. Admin checks that only happen in the browser.
@@ -1413,6 +1428,19 @@ export const accessCheck: Check = {
         MAX_PER_ID,
         sessionFiles.map((m) => m.file.path),
       );
+    }
+
+    // What could not be followed was not checked: say so, without calling it safe or broken.
+    if (unresolved.length) {
+      const seen = [...new Set(unresolved.map((u) => `${u.what} (${u.file}:${u.line})`))];
+      const shown = seen.slice(0, 5).join('; ');
+      out.manual.push({
+        id: 'express-unresolved',
+        title: `Needs manual review: ${seen.length} Express route${seen.length === 1 ? '' : 's'} or router${seen.length === 1 ? '' : 's'} not checked`,
+        how:
+          `Launch Doctor could not follow these to their code, so they were not checked for sign-in or ownership: ${shown}` +
+          `${seen.length > 5 ? `; and ${seen.length - 5} more` : ''}. Open each and confirm that it rejects callers who aren't signed in, where it should.`,
+      });
     }
 
     // 9. What only a real test can show.

@@ -1,3 +1,4 @@
+import { argsOf, type MountMap, mountedRouters, resolveHandler, type Unresolved, isAdminArgument } from './express.js';
 import type { ProjectContext, SourceFile } from './project.js';
 import { evidenceOf, handlersOf, matchBracket, reach } from './routes.js';
 
@@ -30,6 +31,8 @@ export interface Unit {
   authOutside: boolean;
   /** Only admins can reach it (an admin wrapper, middleware, procedure or dependency), so it may touch anyone's records. */
   adminOnly: boolean;
+  /** An Express route judged only because a handler's name or a router's mount was followed. */
+  followed?: boolean;
   /** Code of local modules this function reaches through imports. */
   reachedCode: string;
   /** Code of the same file outside every unit (helpers defined next to it). */
@@ -237,6 +240,34 @@ const AUTH_MIDDLEWARE_NAME =
 const ROUTER_NAME = /(?:Routes?|Router|routes?|router|Controller|controller)$/;
 
 /** app.use(...) sign-in middleware in this file: its mount path ("" = every route) and where it is registered. */
+/** Is this route covered by an app.use sign-in registered before it in the same file? */
+function coveredBy(mounts: { path: string; at: number }[], path: string, routeAt: number): boolean {
+  return mounts.some((p) => p.at < routeAt && (p.path === '' || p.path === '/' || path.startsWith(p.path)));
+}
+
+/** app.use(...) calls that only let admins past: isAdmin, authorize(['admin']) or an inline role check. */
+function adminMounts(code: string): { path: string; at: number }[] {
+  const out: { path: string; at: number }[] = [];
+  for (const m of code.matchAll(/\.use\s*\(/g)) {
+    const open = m.index + m[0].length - 1;
+    const close = matchBracket(code, open);
+    if (close === -1) continue;
+    const args = argsOf(code, open, close);
+    const path = /^["'`]([^"'`]*)["'`]$/.exec(args[0]?.text ?? '')?.[1];
+    if (args.slice(path === undefined ? 0 : 1).some((a) => isAdminArgument(a.text)))
+      out.push({ path: path ?? '', at: m.index });
+  }
+  return out;
+}
+
+/** A middleware argument that signs the caller in, judged by its name. */
+function isAuthArgument(text: string): boolean {
+  const name = /^[\w$.]+/.exec(text)?.[0] ?? '';
+  const fn = name.split('.').pop()!;
+  if (ROUTER_NAME.test(fn)) return false;
+  return AUTH_MIDDLEWARE_NAME.test(fn) || EXPRESS_AUTH_MW.test(name);
+}
+
 function authMounts(code: string): { path: string; at: number }[] {
   const out: { path: string; at: number }[] = [];
   for (const m of code.matchAll(EXPRESS_USE)) {
@@ -246,13 +277,21 @@ function authMounts(code: string): { path: string; at: number }[] {
   return out;
 }
 
-function expressRoutes(ctx: ProjectContext, file: SourceFile, code: string): Unit[] {
+function expressRoutes(
+  ctx: ProjectContext,
+  file: SourceFile,
+  code: string,
+  routers: MountMap,
+  isServer: (f: SourceFile) => boolean,
+  unresolved: Unresolved[],
+): Unit[] {
   const out: Unit[] = [];
   const mounts = authMounts(code);
+  const mounted = routers.mounts.get(file.path);
   // Express runs middleware in the order it is registered: app.use(requireAuth) only guards the routes added
   // after it. A route registered earlier in the file is not protected by it.
-  const mountedAuth = (path: string, routeAt: number) =>
-    mounts.some((p) => p.at < routeAt && (p.path === '' || p.path === '/' || path.startsWith(p.path)));
+  const mountedAuth = (path: string, routeAt: number) => coveredBy(mounts, path, routeAt);
+  const admins = adminMounts(code);
   EXPRESS_ROUTE.lastIndex = 0;
   for (let m = EXPRESS_ROUTE.exec(code); m; m = EXPRESS_ROUTE.exec(code)) {
     const open = code.indexOf('(', m.index);
@@ -263,25 +302,71 @@ function expressRoutes(ctx: ProjectContext, file: SourceFile, code: string): Uni
     const fnStarts = [
       ...call.matchAll(/(?:async\s*)?(?:function(?:\s+\w+)?\s*)?\(\s*(?:req|request|c|ctx)\b[^)]*\)\s*(?:=>|\{)/g),
     ];
-    const last = fnStarts.at(-1);
-    if (!last) continue;
-    const middleware = call.slice(m[0].length - (open - m.index), last.index);
-    const reached = reach(ctx, file, call);
-    out.push({
-      kind: 'express',
-      file,
-      name: `${m[1]!.toUpperCase()} ${m[3]!}`,
+    const inline = fnStarts.at(-1);
+    const path = mounted && m[3] !== undefined ? `${mounted.prefix.replace(/\/+$/, '')}${m[3]}` : m[3]!;
+    const base = {
+      kind: 'express' as const,
+      name: `${m[1]!.toUpperCase()} ${path}`,
       method: m[1] === 'all' ? 'ANY' : m[1]!.toUpperCase(),
-      urlPath: m[3] || null,
+      urlPath: path || null,
       params: '',
-      text: call,
-      start: open,
-      line: ctx.lineOf(file, m.index),
       paramsFromCaller: false,
-      authOutside: mountedAuth(m[3]!, m.index) || EXPRESS_AUTH_MW.test(middleware),
-      adminOnly: /\b\w*[aA]dmin\w*\b/.test(middleware),
-      reachedCode: reached.files.map((f) => ctx.codeOf(f)).join('\n'),
       shared: '',
+    };
+    const auth = (middleware: string) => ({
+      authOutside: Boolean(mounted?.authed) || mountedAuth(m![3]!, m!.index) || EXPRESS_AUTH_MW.test(middleware),
+      adminOnly:
+        Boolean(mounted?.adminOnly) || coveredBy(admins, m![3]!, m!.index) || /\b\w*[aA]dmin\w*\b/.test(middleware),
+    });
+    // The handler given by name: the last argument after the path.
+    const args = argsOf(code, open, close);
+    const last = args.length > 1 ? args.at(-1)! : null;
+    const byName = last && !/=>|^(?:async\s+)?function\b/.test(last.text);
+    if (!byName) {
+      if (!inline) continue;
+      const middleware = call.slice(m[0].length - (open - m.index), inline.index);
+      const reached = reach(ctx, file, call);
+      out.push({
+        ...base,
+        ...auth(middleware),
+        // Signed in only because of the mount: main never judged who owns what here.
+        followed: Boolean(mounted?.authed) && !mountedAuth(m[3]!, m.index) && !EXPRESS_AUTH_MW.test(middleware),
+        file,
+        text: call,
+        start: open,
+        line: ctx.lineOf(file, m.index),
+        reachedCode: reached.files.map((f) => ctx.codeOf(f)).join('\n'),
+      });
+      continue;
+    }
+    const before = code.slice(args[0]!.at + args[0]!.text.length, last.at);
+    const handler = resolveHandler(ctx, file, last.text);
+    if (handler === 'skip') continue;
+    // A test or a browser file is not judged.
+    if (handler && !isServer(handler.found.file)) continue;
+    if (!handler) {
+      if (/^["'`]\//.test(args[0]!.text))
+        unresolved.push({
+          file: file.path,
+          line: ctx.lineOf(file, m.index),
+          what: `handler of ${m[1]!.toUpperCase()} ${path}`,
+        });
+      continue;
+    }
+    const { found, wrapper } = handler;
+    const text = ctx.codeOf(found.file).slice(found.start, found.end);
+    // What the handler reaches from its own file, and what the middleware reaches from the route's. Not the whole
+    // call: following the handler's name would take in the other handlers of its module, and their sign-in checks.
+    const reached = [...reach(ctx, found.file, text).files, ...reach(ctx, file, before).files];
+    out.push({
+      ...base,
+      ...auth(`${before} ${wrapper}`),
+      followed: true,
+      file: found.file,
+      text,
+      start: found.start,
+      line: ctx.lineOf(found.file, found.start),
+      reachedCode: [...new Set(reached)].map((f) => ctx.codeOf(f)).join('\n'),
     });
   }
   return out;
@@ -538,8 +623,13 @@ export function findUnits(
   isServer: (f: SourceFile) => boolean,
   isRoute: (f: SourceFile) => boolean,
   projectPythonAuth: boolean,
+  unresolved: Unresolved[] = [],
 ): Unit[] {
   const all: Unit[] = [];
+  const routers = mountedRouters(ctx, isServer, isAuthArgument, (code, path, at) =>
+    coveredBy(authMounts(code), path, at),
+  );
+  unresolved.push(...routers.unresolved);
   for (const file of ctx.files) {
     if (!isServer(file)) continue;
     const code = ctx.codeOf(file);
@@ -548,13 +638,25 @@ export function findUnits(
       units = pythonViews(ctx, file, code, projectPythonAuth);
     } else if (isScript(file)) {
       units = serverActions(ctx, file, code);
-      if (!FILE_USE_SERVER.test(code) && !PAGE_FILE.test(file.path) && isRoute(file)) {
-        units.push(...routeHandlers(ctx, file), ...expressRoutes(ctx, file, code), ...trpcProcedures(ctx, file, code));
+      const mounted = routers.mounts.has(file.path);
+      if (!FILE_USE_SERVER.test(code) && !PAGE_FILE.test(file.path) && (isRoute(file) || mounted)) {
+        let express = expressRoutes(ctx, file, code, routers, isServer, unresolved);
+        // A sign-in was mounted on a router we could not follow. It may be this one, so it is not judged.
+        if (routers.lostAuth && !mounted && /\bRouter\s*\(/.test(code)) {
+          for (const u of express.filter((x) => !x.authOutside))
+            unresolved.push({ file: u.file.path, line: u.line, what: `sign-in for ${u.name}` });
+          express = express.filter((x) => x.authOutside);
+        }
+        units.push(...routeHandlers(ctx, file), ...express, ...trpcProcedures(ctx, file, code));
       }
     }
     if (!units.length) continue;
-    const shared = sharedText(code, units);
-    for (const u of units) u.shared = shared;
+    // A named handler can live in another file: its helpers are the ones around it there.
+    for (const f of new Set(units.map((u) => u.file))) {
+      const inFile = units.filter((u) => u.file === f);
+      const shared = sharedText(ctx.codeOf(f), inFile);
+      for (const u of inFile) u.shared = shared;
+    }
     all.push(...units);
   }
   return all;

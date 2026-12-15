@@ -190,7 +190,7 @@ I reproduced every item below on `main` (`365fc3c`) with a throwaway project of 
 | A barrel file `lib/index.ts` with `export * from './ai'`. | It isn't followed: only `import` and `require` are read. Neither are `import()`, tsconfig/jsconfig `paths` and `baseUrl` (only `@/` and `~/` are guessed, as `src/` or the root), or `.vue` and `.svelte` imports. The depth is fixed at 2. | Both |
 | `export { handler as GET, handler as POST }` (the NextAuth style). | It isn't seen as a handler. Costs falls back to its whole-file check, and access doesn't check the file at all. | Both |
 | `export const GET = handler;` | The handler body becomes the next function found anywhere below it in the file (`routes.ts:61`). That unrelated function's sign-in check counts for `GET`. | Miss |
-| An Express handler defined in another file and registered by name. | It isn't followed. This is a known miss, documented in the README (Juice Shop's basket IDOR). | Miss |
+| An Express handler defined in another file and registered by name. | It is followed (same file, imported, `require().name`, members, barrel files), and one that cannot be followed is listed as not checked. Remaining gaps are in [limits.md](limits.md): class controllers, `router.route()` chains, Fastify plugins. | Partly covered |
 | `app.post('/api/notes', ...)` registered before `app.use(requireAuth)`. | It counts as protected (`access.ts:238` ignores the order), but Express never runs that middleware for the route. The unprotected write is not reported. **Fixed in 0.4.0** for routes and `app.use` in the same file; across files it waits for R2. | Miss |
 | A Next.js matcher `'/api/admin/:path*'` and the route `/api/admin`. | It becomes `^/api/admin/.*$`, which doesn't match, while Next.js matches it (`:path*` means zero or more segments). Matcher objects (`{ source, has, missing }`) aren't read either. | False alarm |
 
@@ -418,7 +418,7 @@ In R2 each adapter reproduces today's answers. The improvements in the last colu
 | `next-pages-api` | `handlersOf()` (`DEFAULT`) | `pages/api/**` default exports, method `ANY` | The method, from `req.method` branches |
 | `next-server-actions` | `serverActions()` | Every exported async function of a `'use server'` file, and inline actions | None planned |
 | `next-middleware` | `MIDDLEWARE_BLOCKS`, `matcherEntries()` | Today's matcher reading | path-to-regexp meaning, matcher objects, protection limited to some routes |
-| `express-style` | `expressRoutes()`, `authMounts()` | `express`, `Router()` and Hono-style `app.get/post/...` with inline handlers | Handlers registered by name from another file, mount prefixes across files, `app.use` order |
+| `express-style` | `expressRoutes()`, `authMounts()` | `express`, `Router()` and Hono-style `app.get/post/...` with inline handlers or handlers by name | `app.use` order. Not covered: class controllers, `router.route()` chains, Fastify plugins, routers not named `app`, `router`, `routes` or `*Router`. Handlers by name and routers mounted from another file (with prefix and sign-in) are followed in `src/express.ts` |
 | `trpc` | `trpcProcedures()` | `.query()` and `.mutation()` procedures and their builder names | Local procedure builders checked for a real rejection |
 | `supabase-edge` | `isRouteLike()` only | `supabase/functions/*/index.ts` with `Deno.serve` or `serve`, as whole files | Per-handler analysis |
 | `convex` | Regexes in `database.ts` | `mutation` and `action` versus the `internal*` variants | None planned |

@@ -4,7 +4,7 @@
 
 # Launch Doctor
 
-A pre-launch checkup for apps built with AI coding tools: one command, an A-F grade, and a fix prompt for every problem.
+Launch Doctor checks an app built with AI coding tools before you launch it. One command looks for common mistakes in AI-generated code, such as leaked secrets, open database rules, unprotected endpoints and unverified payment webhooks, then gives your project an A-F grade and a fix prompt for each problem it finds.
 
 [![npm version](https://img.shields.io/npm/v/launch-doctor)](https://www.npmjs.com/package/launch-doctor)
 [![CI](https://github.com/SHARAJ379/Launch-Doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/SHARAJ379/Launch-Doctor/actions/workflows/ci.yml)
@@ -15,7 +15,7 @@ A pre-launch checkup for apps built with AI coding tools: one command, an A-F gr
 
 Launch Doctor is for people who ship with AI coding tools and may not read every line of the generated code. Each problem is explained in plain English, with a prompt you can paste into Claude Code, Cursor, Lovable or Bolt. It needs no account, and your code never leaves your machine. (The opt-in `--online` check sends package names and versions, nothing else.)
 
-**An A is not proof that an app is secure.** Launch Doctor does not look for XSS or SQL injection, and checks vulnerable dependencies only if you run `--online` (see [what it doesn't check](#what-it-doesnt-check)).
+**This is not a security audit, and an A is not proof that an app is secure.** Launch Doctor does not look for XSS or SQL injection, and checks vulnerable dependencies only if you run `--online` (see [what it doesn't check](#what-it-doesnt-check)).
 
 ## Quick start
 

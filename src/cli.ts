@@ -34,6 +34,7 @@ import {
   recordGrade,
   renderGradeTable,
 } from './grades.js';
+import { falseAlarmUrl } from './false-alarm.js';
 import { DEFAULT_HISTORY_DEPTH } from './history.js';
 import { type HookKind, runHook } from './hook.js';
 import { PRE_COMMIT_EXIT_CODE, pinnedPackage, setupHooks, upgradeHooks } from './hooks-setup.js';
@@ -82,6 +83,8 @@ const HELP = `
                                         What finding n means: why it matters, how to confirm and fix it
     npx launch-doctor prompt <n> [folder] [--copy]
                                         Print fix prompt n (the numbers in the report and LAUNCH_FIXES.md)
+    npx launch-doctor report-false-alarm [finding id] [folder]
+                                        Print a link to a prefilled GitHub issue (nothing is sent)
     npx launch-doctor scan <url>        Check your deployed site (exposed files, source maps, open Supabase tables, headers)
     npx launch-doctor mcp               Start an MCP server so Claude Code, Cursor and other AI tools can run checks
 
@@ -481,6 +484,33 @@ async function doctor(argv: string[]): Promise<void> {
   const lines = doctorLines(root, report);
   process.stdout.write(renderDoctor(lines));
   if (lines.some((l) => l.level === 'problem')) process.exitCode = 1;
+}
+
+/** `launch-doctor report-false-alarm [finding id] [folder]`: print a prefilled issue link. Sends nothing. */
+async function reportFalseAlarm(argv: string[]): Promise<void> {
+  const usage = 'launch-doctor report-false-alarm [finding id] [folder]';
+  if (argv.includes('-h') || argv.includes('--help')) {
+    process.stdout.write(
+      `\n  ${usage}\n\n  Prints a link to a prefilled GitHub issue. It opens nothing and sends nothing.\n  The finding id is the 8 characters "launch-doctor explain <n>" shows after "id".\n\n`,
+    );
+    return;
+  }
+  const [id, folder, more] = argv;
+  if (argv.some((a) => a.startsWith('-')) || more !== undefined) fail(`Usage: ${usage}`);
+  let finding: ReturnType<typeof findFinding> = null;
+  if (id !== undefined) {
+    // Ids only: this scan is offline, so a report's numbers could point at another finding here.
+    if (!/^[0-9a-f]{8}$/i.test(id))
+      fail('report-false-alarm takes a finding id (8 characters), which "launch-doctor explain <n>" shows');
+    const root = core(() => projectRoot(folder ?? '.'));
+    finding = findFinding(await scanProject({ root, offline: true }), id);
+    if (!finding)
+      fail(`No finding ${id} in this folder. Run "launch-doctor report-false-alarm" without an id for a blank form.`);
+  }
+  process.stdout.write(
+    `\nOpen this link to report a false alarm. Nothing has been sent.\n\n${falseAlarmUrl(version(), finding ?? undefined)}\n\n` +
+      'In the form, say what was wrong in your own words, and remove anything private before you submit: the issue is public.\n',
+  );
 }
 
 /** `launch-doctor grades [folder] [--json]`: the grades saved with --record, newest first. */
@@ -919,6 +949,7 @@ async function main(): Promise<void> {
   if (process.argv[2] === 'doctor') return doctor(process.argv.slice(3));
   if (process.argv[2] === 'prompt') return prompt(process.argv.slice(3));
   if (process.argv[2] === 'explain') return explain(process.argv.slice(3));
+  if (process.argv[2] === 'report-false-alarm') return reportFalseAlarm(process.argv.slice(3));
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
     process.stdout.write(HELP);

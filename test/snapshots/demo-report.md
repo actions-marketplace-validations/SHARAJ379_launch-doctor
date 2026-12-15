@@ -18,6 +18,13 @@ Launch Doctor 0.0.0, 2026-01-01. Not ready to launch: fix 6 critical issues firs
 - Settings made in the Supabase, Firebase or Stripe dashboards are invisible. Tables created in the Supabase dashboard cannot be checked for Row Level Security from the code, so you only get a reminder.
 - It does not run your app, call your API or read your logs, so errors that only happen at runtime are not found.
 - The access checks look for specific, common patterns, one handler at a time. A sign-in check, an owner filter or a permission check done where they cannot see it \(a shared data layer, a database rule set in a dashboard\) can cause a false alarm, and a handler that checks the wrong thing can pass.
+- Chained routes such as app.route\("/notes"\).post\(...\) are not analysed.
+- Fastify plugins are not analysed: routes registered as fastify.post\(...\), and prefixes or sign-in added with register.
+- Routes are read on objects named app, router, routes or ending in Router; others, such as authRoutes, are not analysed.
+- Methods of class controllers passed as handlers are not followed; they are listed as not checked.
+- On a route judged only because a named handler or mounted router was followed, a record with no owner field is taken to be shared.
+- On those routes, ownership by email address \(such as customerEmail\) is not recognised.
+- Creating a record under another user's parent, such as a task on someone else's board, is not checked.
 - It does not look for XSS, SQL injection, CSRF, SSRF or similar code-level vulnerabilities.
 - Unless you run --online, which covers only npm packages the code imports, it does not check your dependencies for known vulnerabilities: use npm audit, pip-audit or Dependabot.
 - It is not a penetration test, and its legal-page checks are reminders, not legal advice.

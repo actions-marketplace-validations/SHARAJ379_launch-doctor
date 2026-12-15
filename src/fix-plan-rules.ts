@@ -136,6 +136,7 @@ export const FIX_RULES: Record<string, FixRule> = {
   'jwt-none-algorithm': code('server-auth', 'about 5 min', 'file'),
   'supabase-getsession-server': code('server-auth', 'about 30 min', 'file'),
   'test-other-users-data': human('checklist', 'about 30 min'),
+  'express-unresolved': human('checklist', 'about 30 min'),
   'server-actions-middleware-only': code('server-auth', 'about 30 min', 'file'),
 
   // ---------- payments ----------

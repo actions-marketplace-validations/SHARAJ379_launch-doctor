@@ -12,6 +12,7 @@ Part of the [Launch Doctor](../README.md) documentation.
 | `npx launch-doctor explain <n>` | What finding n means, how to confirm it and how to fix it |
 | `npx launch-doctor --demo` | Check a built-in sample app full of mistakes |
 | `npx launch-doctor prompt <n> --copy` | Copy fix prompt n to the clipboard |
+| `npx launch-doctor report-false-alarm [finding id]` | Print a link to a prefilled GitHub issue about a wrong finding. Nothing is sent |
 | `npx launch-doctor --ci` | Exit with code 1 on critical problems, for CI |
 | `npx launch-doctor scan <url>` | Check your deployed site from the outside |
 | `npx launch-doctor init` | Create `.launchdoctorignore` and a GitHub Actions workflow |
@@ -26,6 +27,7 @@ npx launch-doctor [folder] [options]
 npx launch-doctor init [folder] [--hooks [--upgrade] | --monitor | --mcp]
 npx launch-doctor explain <n> [folder] [--demo] [--offline] [--domain <domain>]
 npx launch-doctor prompt <n> [folder] [--copy] [--demo]
+npx launch-doctor report-false-alarm [finding id] [folder]
 npx launch-doctor grades [folder] [--json]
 npx launch-doctor scan <url> [options]
 npx launch-doctor mcp [folder]
@@ -71,6 +73,7 @@ npx launch-doctor hook <claude|cursor>
 | `init --monitor` | `.` | Create `.github/workflows/launch-doctor-monitor.yml`, which re-checks the project every week (see [Scheduled monitoring](ci.md#scheduled-monitoring)). Never overwrites |
 | `explain <n> [folder]` | `.` | What finding n (a number from the report, or its id) means: why it matters, how to confirm it, how to fix it and when it is a false alarm. It scans exactly like the report and `prompt` do (so n is the same finding there; `--offline` and `--domain` work as for a scan). `--demo` for the sample app |
 | `prompt <n> [folder]` | `.` | Print fix prompt n: the numbers in the report and in `LAUNCH_FIXES.md`. Add `--copy` to put it on the clipboard, `--demo` for the sample app |
+| `report-false-alarm [finding id] [folder]` | `.` | Print a link to a prefilled GitHub issue for a wrong finding. It opens no browser and makes no network request. The text holds only the version, check id and title, severity and the flagged file's extension. The id is the one `explain <n>` shows; without an id the form is blank. It scans offline, without `--history` or `--online`, so use the blank form for findings from those |
 | `doctor [folder]` | `.` | Read-only setup check (see above) |
 | `grades [folder]` | `.` | Show the grades saved with `--record`, newest first (`--json` for the raw list) |
 | `hook <claude|cursor>` | | What the Claude Code and Cursor hooks run. Reads the tool's JSON from stdin; you don't run it yourself |
