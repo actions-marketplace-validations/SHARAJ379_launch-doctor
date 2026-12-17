@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { type KeyPattern, leakPlaybook, matchKeys, rotateHint, usageLink } from './checks/secrets.js';
 import { git, gitArgs, SAFE_DIFF } from './git.js';
+import { findProgram } from './programs.js';
 import { isRealEnvPath, type ProjectContext } from './project.js';
 import type { Finding } from './types.js';
 import { mask } from './util.js';
@@ -39,19 +40,30 @@ export interface HistoryResult {
 export async function scanHistory(ctx: ProjectContext, depth = DEFAULT_HISTORY_DEPTH): Promise<HistoryResult> {
   if (!ctx.gitRoot) return { findings: [], commitsScanned: 0, truncated: false, more: 0 };
 
+  // The path of each file is read from the "+++ b/<path>" line, so the prefixes are set here (diff.noprefix and
+  // diff.mnemonicPrefix change them) and names outside ASCII are printed as they are (core.quotePath).
   const args = gitArgs(ctx.root, [
+    '-c',
+    'core.quotePath=false',
     'log',
     '-p',
     '--all',
     '--no-color',
+    '--src-prefix=a/',
+    '--dst-prefix=b/',
     '-U0',
     `--max-count=${depth}`,
     '--pretty=format:commit %H',
     ...SAFE_DIFF,
   ]);
   // null: this repository's config can't be made safe to run git in (see src/git.ts).
-  if (!args) return { findings: [], commitsScanned: 0, truncated: false, unread: true, more: 0 };
-  const child = spawn('git', args, { cwd: ctx.root, stdio: ['ignore', 'pipe', 'ignore'] });
+  const program = findProgram('git', ctx.root);
+  if (!args || !program) return { findings: [], commitsScanned: 0, truncated: false, unread: true, more: 0 };
+  const child = spawn(program.file, args, {
+    cwd: ctx.root,
+    env: program.env,
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
   const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
   let timedOut = false;
   const timer = setTimeout(() => {

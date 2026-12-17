@@ -159,6 +159,8 @@ export interface Report {
   filesScanned: number;
   truncated: boolean;
   /** Set when --history did not read all of it: what to tell the user. */
+  /** Why git was not used for this scan (files tracked or ignored by git could not be told apart). */
+  gitSkipped?: string;
   historyCut?: string;
   /** There was too little to check, so `grade` and `score` say nothing and are not shown. */
   ungraded?: true;

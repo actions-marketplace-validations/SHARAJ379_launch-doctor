@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { type Dirent, existsSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { orderedFindings } from './fixes.js';
+import { findClip, findProgram } from './programs.js';
 import { readRegularFile } from './safe-fs.js';
 import type { Finding, Report } from './types.js';
 
@@ -42,10 +43,16 @@ export function copyToClipboard(
   env: NodeJS.ProcessEnv = process.env,
 ): string | null {
   for (const tool of clipboardTools(platform, env)) {
-    const res = spawnSync(tool.name, tool.args, {
+    const toolEnv = tool.env ?? env;
+    const program: { file: string; env: NodeJS.ProcessEnv; cwd?: string } | null =
+      platform === 'win32' ? findClip(toolEnv) : findProgram(tool.name, process.cwd(), toolEnv);
+    // Not found: this tool is skipped, and the caller prints the prompt instead.
+    if (!program) continue;
+    const res = spawnSync(program.file, tool.args, {
       input: tool.encode(text),
       stdio: ['pipe', 'ignore', 'ignore'],
-      env: tool.env ?? env,
+      env: program.env,
+      cwd: program.cwd,
       timeout: 5000,
       windowsHide: true,
     });

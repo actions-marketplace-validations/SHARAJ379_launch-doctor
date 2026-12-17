@@ -29,6 +29,7 @@ import {
   TOO_LITTLE_VERDICT,
 } from './grade.js';
 import { scanHistory } from './history.js';
+import { gitMissingReason } from './programs.js';
 import { groupNotRead, NOT_ALL_READ_VERDICT, READ_ONLY_SUFFIX } from './not-read.js';
 import { ProjectContext, isCodeFile } from './project.js';
 import { unsupportedLanguage } from './prompt.js';
@@ -140,7 +141,10 @@ export async function runDoctor(root: string, options: Options = {}): Promise<Re
     }
     // Opt-in: keys that were removed from the code but are still in old commits.
     if (check.id === 'secrets' && options.history && out.applicable) {
-      if (!ctx.gitRoot) {
+      const noGit = ctx.gitRoot ? null : gitMissingReason(ctx.root);
+      if (noGit) {
+        historyCut = `Git history not checked: ${noGit}.`;
+      } else if (!ctx.gitRoot) {
         out.passed.push('Git history not checked (this folder is not a git repo)');
       } else {
         const history = await scanHistory(ctx, options.history.depth);
@@ -273,6 +277,7 @@ export async function runDoctor(root: string, options: Options = {}): Promise<Re
   const ungraded = !options.onlyFiles && !categories.some((c) => c.score !== null) && !summary.counts.critical;
   const knownIds = new Set([...CHECKS.flatMap((c) => c.ids), ...DEPENDENCY_IDS]);
   const unknownIgnoreIds = [...ctx.ignoredIds].filter((id) => !knownIds.has(id)).sort();
+  const gitSkipped = options.useGit === false ? null : gitMissingReason(ctx.root);
   const report: Report = {
     tool: 'launch-doctor',
     version: version(),
@@ -283,6 +288,7 @@ export async function runDoctor(root: string, options: Options = {}): Promise<Re
     truncated: ctx.truncated,
     ...(ctx.byteLimitReached ? { byteLimitReached: true as const } : {}),
     ...(historyCut ? { historyCut } : {}),
+    ...(gitSkipped ? { gitSkipped } : {}),
     ignored,
     unknownIgnoreIds,
     ...(ctx.ignoreLinesSkipped ? { ignoreLinesSkipped: ctx.ignoreLinesSkipped } : {}),

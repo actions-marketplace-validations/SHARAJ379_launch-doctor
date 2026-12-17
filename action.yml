@@ -62,6 +62,7 @@ runs:
         LD_ARGS: ${{ inputs.args }}
         LD_EVENT: ${{ github.event_name }}
         LD_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        NoDefaultCurrentDirectoryInExePath: '1'
       run: |
         flags=(--no-file)
         # On a pull request, read .launchdoctorignore and the baseline from the base branch, so the

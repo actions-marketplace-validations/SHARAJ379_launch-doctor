@@ -230,10 +230,15 @@ test('only src/git.ts and the history scan start git, and both use gitArgs', () 
   const starters: string[] = [];
   for (const name of readdirSync(srcDir, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts'))) {
     const src = readFileSync(join(srcDir, name), 'utf8');
-    if (/(?:execFileSync|spawnSync|spawn|execFile|exec|execSync)\(\s*'git'/.test(src)) starters.push(slash(name));
+    if (/from 'node:child_process'/.test(src)) starters.push(slash(name));
+    assert.doesNotMatch(
+      src,
+      /(?:execFileSync|spawnSync|spawn|execFile|exec|execSync)\(\s*['"`]/,
+      `${name} starts a program by a bare name; use findProgram (src/programs.ts)`,
+    );
   }
-  assert.deepEqual(starters.sort(), ['git.ts', 'history.ts']);
+  assert.deepEqual(starters.sort(), ['git.ts', 'history.ts', 'prompt.ts']);
   const history = readFileSync(join(srcDir, 'history.ts'), 'utf8');
   assert.match(history, /const args = gitArgs\(ctx\.root,/);
-  assert.match(history, /spawn\('git', args,/);
+  assert.match(history, /spawn\(program\.file, args,/);
 });

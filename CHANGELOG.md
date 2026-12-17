@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.16] - 2026-12-16
+
+### Fixed
+- Hardened how git and clip are located on Windows.
+- Fixed `--history` for some git configurations and non-ASCII file names.
+
 ## [0.4.15] - 2026-12-15
 
 A release about Express projects. Launch Doctor now reads Express code across files, so a project that passed with 0.4.14 can now fail `--ci`.

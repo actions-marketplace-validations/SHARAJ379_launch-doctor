@@ -1050,6 +1050,8 @@ async function main(): Promise<void> {
     stopDemoCleanup?.();
   }
 
+  if (report.gitSkipped) process.stderr.write(`Checks that need git were skipped: ${report.gitSkipped}.\n`);
+
   if (report.filesScanned === 0) {
     if (!short)
       fail(nothingReadMessage(report, root) ?? `No project files found in ${root}. Run this inside your app's folder.`);

@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BASELINE_FILE, readBaseline } from './baseline.js';
 import { git } from './git.js';
+import { gitMissingReason } from './programs.js';
 import { gradesFileDamaged } from './grades.js';
 import { FIXES_FILE } from './init.js';
 import { notReadLines } from './not-read.js';
@@ -50,7 +51,9 @@ export function doctorLines(
   if (!gitRoot) {
     add(
       'note',
-      'This folder is not in a git repository, so --changed, --staged, --history and the commit hook do not apply.',
+      gitMissingReason(root)
+        ? `${gitMissingReason(root)}, so --changed, --staged, --history and the commit hook are skipped.`
+        : 'This folder is not in a git repository, so --changed, --staged, --history and the commit hook do not apply.',
     );
   } else {
     add('ok', 'Inside a git repository');

@@ -1,3 +1,4 @@
+import { gitMissingReason } from './programs.js';
 /**
  * The shared core behind the CLI and the MCP server: scan, rescan, look up a finding, its fix prompt and the grade
  * history. Both wrappers only parse arguments and format output; everything they do with a project goes through here,
@@ -144,7 +145,13 @@ export async function withDemo<T>(fn: (root: string) => Promise<T>, onCreate?: (
 /** Files changed since the last commit (`changed`) or staged (`staged`), the --changed / --staged logic. */
 export function changedPaths(root: string, mode: ChangeMode): string[] {
   const files = changedFiles(root, mode);
-  if (!files) throw new CoreError('not-git', `--${mode} needs a folder inside a git repository`);
+  if (!files) {
+    const noGit = gitMissingReason(root);
+    throw new CoreError(
+      'not-git',
+      noGit ? `--${mode} was skipped: ${noGit}` : `--${mode} needs a folder inside a git repository`,
+    );
+  }
   return files;
 }
 
@@ -267,6 +274,7 @@ export function coverageNotes(report: Report): string[] {
   if (report.truncated) notes.push('Very large project: only the first 20,000 files were checked.');
   if (report.byteLimitReached) notes.push('Only the first 128 MB of source files were read.');
   if (report.historyCut) notes.push(report.historyCut);
+  if (report.gitSkipped) notes.push(`Checks that need git were skipped: ${report.gitSkipped}.`);
   const skipped = report.categories.filter((c) => c.skipped).map((c) => c.name);
   if (skipped.length) notes.push(`Skipped on request: ${skipped.join(', ')}.`);
   const unused = report.categories

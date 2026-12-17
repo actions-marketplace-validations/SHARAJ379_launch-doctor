@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { devNull } from 'node:os';
+import { findProgram } from './programs.js';
 
 /**
  * Running git safely inside a folder we don't trust.
@@ -43,10 +44,14 @@ const overrideCache = new Map<string, string[] | null>();
 function driverOverrides(cwd: string): string[] | null {
   const cached = overrideCache.get(cwd);
   if (cached !== undefined) return cached;
+  // Not cached: see findProgram.
+  const program = findProgram('git', cwd);
+  if (!program) return null;
   let names: string[];
   try {
-    const out = execFileSync('git', [...FIXED, 'config', '-z', '--name-only', '--get-regexp', '^filter\\.'], {
+    const out = execFileSync(program.file, [...FIXED, 'config', '-z', '--name-only', '--get-regexp', '^filter\\.'], {
       cwd,
+      env: program.env,
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: GIT_TIMEOUT_MS,
       maxBuffer: 16 * 1024 * 1024,
@@ -117,10 +122,12 @@ export function gitStatus(
   opts: { ownHooks?: boolean } = {},
 ): { stdout: string | null; status: number | null } {
   const full = gitArgs(cwd, args, opts);
-  if (!full) return { stdout: null, status: null };
+  const program = findProgram('git', cwd);
+  if (!full || !program) return { stdout: null, status: null };
   try {
-    const stdout = execFileSync('git', full, {
+    const stdout = execFileSync(program.file, full, {
       cwd,
+      env: program.env,
       stdio: ['ignore', 'pipe', 'ignore'],
       maxBuffer: 64 * 1024 * 1024,
       timeout: GIT_TIMEOUT_MS,

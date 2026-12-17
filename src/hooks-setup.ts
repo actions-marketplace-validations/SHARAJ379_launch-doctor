@@ -1,6 +1,7 @@
 import { chmodSync, mkdirSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { gitHooksDir } from './git.js';
+import { gitMissingReason } from './programs.js';
 import { CONFIG_FILE_MAX_BYTES, findGitRoot } from './project.js';
 import { entryKind, readRegularFile, writeInside, writeRegularFile } from './safe-fs.js';
 import { version } from './version.js';
@@ -173,7 +174,12 @@ const SHELL_SHEBANG = /^#!\s*(?:\/usr\/bin\/env\s+(?:-S\s+)?)?(?:\S*\/)?(?:sh|ba
 /** .git/pre-commit (or wherever core.hooksPath points): checks the staged files. */
 function setupPreCommit(root: string, result: HookSetupResult): void {
   const gitRoot = findGitRoot(root);
-  if (!gitRoot) return void result.skipped.push(['pre-commit hook', "this folder isn't in a git repository"]);
+  if (!gitRoot) {
+    return void result.skipped.push([
+      'pre-commit hook',
+      gitMissingReason(root) ?? "this folder isn't in a git repository",
+    ]);
+  }
   const hooksPath = gitHooksDir(root);
   if (!hooksPath) return void result.skipped.push(['pre-commit hook', "couldn't find the git hooks folder"]);
   const file = resolve(root, hooksPath, 'pre-commit');
@@ -388,7 +394,10 @@ export function upgradeHooks(root: string, { dryRun = false } = {}): HookUpgrade
   const gitRoot = findGitRoot(root);
   const hooksPath = gitRoot ? gitHooksDir(root) : null;
   if (!hooksPath) {
-    result.skipped.push(['pre-commit hook', gitRoot ? "couldn't find the git hooks folder" : 'not a git repository']);
+    result.skipped.push([
+      'pre-commit hook',
+      gitRoot ? "couldn't find the git hooks folder" : (gitMissingReason(root) ?? 'not a git repository'),
+    ]);
   } else {
     const path = resolve(root, hooksPath, 'pre-commit');
     const shown = relative(root, path).replace(/\\/g, '/');

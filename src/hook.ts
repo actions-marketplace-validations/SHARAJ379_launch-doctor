@@ -2,6 +2,7 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import { changedFiles } from './changed.js';
 import { shortWhere } from './checks/common.js';
 import { runDoctor } from './index.js';
+import { gitMissingReason } from './programs.js';
 import type { Finding, Report } from './types.js';
 import { fenceUntrusted, neutralise, UNTRUSTED_NOTE } from './untrusted.js';
 
@@ -91,7 +92,11 @@ async function cursorHook(input: Record<string, unknown>, env: NodeJS.ProcessEnv
   const roots = Array.isArray(input.workspace_roots) ? input.workspace_roots : [];
   const root = resolve(str(roots[0]) || env.CURSOR_PROJECT_DIR || process.cwd());
   const files = changedFiles(root, 'changed');
-  if (!files?.length) return NOTHING.cursor;
+  if (!files) {
+    const noGit = gitMissingReason(root);
+    return noGit ? { ...NOTHING.cursor, stderr: `Launch Doctor check skipped: ${noGit}.\n` } : NOTHING.cursor;
+  }
+  if (!files.length) return NOTHING.cursor;
   const report = await runDoctor(root, { onlyFiles: files });
   const findings = hookFindings(report);
   if (!findings.length) return NOTHING.cursor;

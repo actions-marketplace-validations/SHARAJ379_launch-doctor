@@ -1,3 +1,4 @@
+import { gitMissingReason } from './programs.js';
 import { type Dirent, existsSync, lstatSync, readdirSync, readFileSync, type Stats, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, join, resolve } from 'node:path';
@@ -999,7 +1000,12 @@ const SAFE_REF = /^[\w][\w./@^~-]*$/;
 export function assertConfigRef(root: string, ref: string): void {
   if (!SAFE_REF.test(ref)) throw new Error(`"${ref}" is not a valid git ref`);
   const gitRoot = findGitRoot(resolve(root));
-  if (!gitRoot) throw new Error('--config-from needs a folder inside a git repository');
+  if (!gitRoot) {
+    const noGit = gitMissingReason(resolve(root));
+    throw new Error(
+      noGit ? `--config-from can't be used: ${noGit}` : '--config-from needs a folder inside a git repository',
+    );
+  }
   if (git(gitRoot, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]) === null) {
     throw new Error(
       `Git ref "${ref}" was not found. On GitHub Actions, fetch the base commit first (git fetch --depth=1 origin <sha>).`,

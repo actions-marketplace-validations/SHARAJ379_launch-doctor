@@ -66,7 +66,7 @@ The full list of limits: [docs/limits.md](docs/limits.md). How it is tested: [do
 Launch Doctor is also an MCP server, so your AI tool can run the checks, read the findings and fix them with you. In Claude Code, from your project folder:
 
 ```bash
-claude mcp add launch-doctor -- npx -y "launch-doctor@0.4.15" mcp
+claude mcp add launch-doctor -- npx -y "launch-doctor@0.4.16" mcp
 ```
 
 For Cursor, Claude Desktop and native Windows, `npx launch-doctor init --mcp` prints the setup, or see [docs/ai-tools.md](docs/ai-tools.md#mcp-server).
@@ -96,7 +96,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: SHARAJ379/Launch-Doctor@v0.4.15
+      - uses: SHARAJ379/Launch-Doctor@v0.4.16
 ```
 
 Inputs, SARIF code scanning and weekly monitoring: [docs/ci.md](docs/ci.md).
