@@ -1,5 +1,5 @@
 import { FIX_RULES } from './fix-plan-rules.js';
-import { GRADE_GROUPS, groupGrade, overall, scoreCategory, toGrade } from './grade.js';
+import { GRADE_GROUPS, groupGrade, overall, scoreCategory, toGrade, uncheckedSecurity } from './grade.js';
 import type { CategoryResult, Finding, Grade, Report, Severity } from './types.js';
 
 /**
@@ -298,6 +298,11 @@ export function gradePath(report: Report, scope: GradeScope = 'overall'): GradeP
     });
   }
 
+  const unchecked = uncheckedSecurity(scoped);
+  if (unchecked.length)
+    notes.push(
+      `No A is possible while the Supabase, Firebase or Appwrite access rules are not checked: the best grade until then is a B, whatever is fixed.`,
+    );
   if (current.grade === 'A') notes.push('The grade is already an A: there is nothing left to fix for it.');
   if (all.some((f) => f.baseline))
     notes.push(

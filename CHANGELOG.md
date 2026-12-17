@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.17] - 2026-12-17
+
+A release about cases that got an A and should not have. A project that passed with 0.4.16 can now fail `--ci`.
+
+### If you used 0.4.16
+
+- **Security basics can now show B instead of A** when a Supabase, Firebase or Appwrite app's access rules are not in the repo, because Launch Doctor could not check them. The overall grade is capped at B too. Apps with any other database keep their grade.
+- **New findings can add critical findings, so `--ci` can fail a run that passed before:**
+  - a webhook that uses the message without checking it when no signature header is sent (`webhook-missing-signature-fallback`, critical)
+  - Firestore or Storage rules where a catch-all such as `match /{document=**}` only checks `request.auth != null` (`firebase-signed-in-rules`, critical when it allows writes, a warning when it is read only)
+  - a live key in `.cursor/mcp.json` and similar AI tool settings files, or in `src/build/` or `src/generated/`
+- **Role escalation on own-row updates is a new warning** (`supabase-self-escalation-policy`): users can update their own row in a table with a `role`, `is_admin`, `plan` or `credits` column. A warning fails `--ci` only with `--fail-on warning`.
+- **The grade cap alone never changes the exit code.** `--ci` looks at findings, not at the grade. The `grade` and `score` values in `--json`, the badge and `--record` do change.
+- If you installed hooks, run `npx launch-doctor@0.4.17 init --hooks --upgrade`. Hooks you already have keep the old version until you do.
+
+### Added
+- `webhook-missing-signature-fallback`: `if (sig) verify; else JSON.parse(body)` and similar handlers.
+- `firebase-signed-in-rules`: `request.auth != null` as the only condition on a catch-all such as `match /{document=**}`, in Firestore and Storage rules.
+- `supabase-self-escalation-policy`: users can update their own row in a table with a `role`, `is_admin`, `plan` or `credits` column, and no revoke or trigger was found that would stop them changing it.
+- Keys are searched for in AI tool settings files (`.cursor/mcp.json`, `.vscode/mcp.json`, `.claude/settings.json` and a few more) and in `build` and `generated` folders under `src/`. Those folders are listed as checked for keys only (`keys-only` in `notRead`).
+
+### Changed
+- No A, for Security basics or overall, while a Supabase, Firebase or Appwrite app's access rules could not be checked.
+
 ## [0.4.16] - 2026-12-16
 
 ### Fixed

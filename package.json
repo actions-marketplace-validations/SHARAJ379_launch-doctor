@@ -1,6 +1,6 @@
 {
   "name": "launch-doctor",
-  "version": "0.4.16",
+  "version": "0.4.17",
   "mcpName": "io.github.SHARAJ379/launch-doctor",
   "description": "Pre-launch checklist CLI and MCP server for vibe-coded, AI-generated apps: looks for common security and launch mistakes (leaked secrets, open databases, unverified payments, unprotected AI endpoints) and gives a fix prompt for each. Not a security audit.",
   "type": "module",

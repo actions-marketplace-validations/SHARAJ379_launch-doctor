@@ -104,6 +104,7 @@ export interface CategoryResult extends CheckOutput {
 export type NotReadReason =
   | 'language'
   | 'partly-read'
+  | 'keys-only'
   | 'too-large'
   | 'unreadable'
   | 'vanished'

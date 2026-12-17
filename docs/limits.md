@@ -60,7 +60,7 @@ These are not reported, so their absence from a report says nothing about them:
 - **Basic:** Ruby, PHP and Go are scanned for hard-coded secrets and a few patterns, but their frameworks and dependency files are not understood.
 
 **It skips some files**
-- `node_modules`, `dist`, `build`, `out`, `coverage`, `vendor`, `venv`, `target`, `generated` and a few other build or dependency folders, and hidden folders other than `.github` (such as `.venv`, `.next` and Launch Doctor's own `.launchdoctor`).
+- `node_modules`, `dist`, `build`, `out`, `coverage`, `vendor`, `venv`, `target`, `generated` and a few other build or dependency folders, and hidden folders other than `.github` (such as `.venv`, `.next` and Launch Doctor's own `.launchdoctor`). Two exceptions are searched for keys, and nothing else: `build` and `generated` folders under `src/` (the report lists them as partly checked), and the settings files of common AI coding tools, such as `.cursor/mcp.json`, `.vscode/mcp.json` and `.claude/settings.json`. Such a file is left alone when git ignores it.
 - Files over 1 MB, minified `.min.js` files, source maps and binary files. Built JavaScript under a `public/` folder is the exception: it is searched for keys (up to 5 MB a file), and nothing else.
 - Code in Rust, Swift, Kotlin, Java, C#, C, C++, Dart, shell scripts, Terraform and other languages not named under "Coverage depends on your stack". The report lists these files, and everything else it could not read, as not checked.
 - Everything after the first 20,000 files, or after 128 MB of text in total (the report says when either happens).

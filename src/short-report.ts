@@ -1,7 +1,7 @@
 import { shortWhere } from './checks/common.js';
 import { orderedFindings } from './fixes.js';
 import { needsScopeLine, SECURITY_GRADE_LABEL, securityScopeLine } from './coverage-blind-spots.js';
-import { CLEAN_VERDICT, GRADE_GROUPS, warningsVerdict } from './grade.js';
+import { CLEAN_VERDICT, GRADE_GROUPS, uncheckedSecurity, warningsVerdict } from './grade.js';
 import { notReadLabels, nothingReadMessage } from './not-read.js';
 import { bannerLines, bold, dim, gradeColor, green, noticeLines, red, wrap, yellow } from './report.js';
 import type { CategoryResult, Finding, GroupGrade, Report } from './types.js';
@@ -92,6 +92,7 @@ function gradeRow(
   hidden = 0,
   unchecked: string[] = [],
   unread: string[] = [],
+  noA: string[] = [],
 ): string {
   const letter = g?.grade ? bold(gradeColor(g.grade)(g.grade)) : dim('-');
   // "all good" only next to an A: a lower grade with nothing listed means its findings are in the baseline.
@@ -102,7 +103,13 @@ function gradeRow(
         ? dim(`nothing found (not checked: ${missed.join(', ')})`)
         : green('all good')
       : dim(hidden ? `${plural(hidden, 'finding')} in your baseline` : 'see --verbose');
-  const summary = !g?.grade ? dim('not checked') : parts.length ? parts.join(dim(' · ')) : quiet;
+  const summary = !g?.grade
+    ? dim('not checked')
+    : parts.length
+      ? parts.join(dim(' · '))
+      : g.grade === 'B' && !hidden && noA.length
+        ? yellow(`nothing found, but not checked: ${[...new Set([...noA, ...missed])].join(', ')}`)
+        : quiet;
   return `  ${label.padEnd(18)}${letter}   ${summary}`;
 }
 
@@ -219,7 +226,7 @@ export function renderShortReport(report: Report, opts: ShortReportOptions = {})
     lines.push(...baselineNote());
   } else if (warnings) {
     const grades = [report.grades?.security.grade, report.grades?.launch.grade];
-    lines.push(`  ${bold(yellow(warningsVerdict(warnings, grades)))}`);
+    lines.push(`  ${bold(yellow(warningsVerdict(warnings, grades, report.categories)))}`);
     if (hidden.length) lines.push(...baselineNote());
   } else {
     lines.push(`  ${bold(report.ungraded || report.notRead ? yellow(report.verdict) : green(CLEAN_VERDICT))}`);
@@ -262,6 +269,7 @@ export function renderShortReport(report: Report, opts: ShortReportOptions = {})
       hiddenIn(GRADE_GROUPS.security),
       uncheckedIn(GRADE_GROUPS.security),
       notReadLabels(report),
+      uncheckedSecurity(report.categories).map((c) => SHORT_NAMES[c.id] ?? c.name),
     ),
   );
   lines.push(

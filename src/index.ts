@@ -24,6 +24,8 @@ import {
   GRADE_GROUPS,
   groupGrade,
   overall,
+  RULES_NOT_SEEN,
+  RULES_NOT_SEEN_NOTE,
   scoreCategory,
   toGrade,
   TOO_LITTLE_VERDICT,
@@ -60,7 +62,7 @@ const INLINE_IGNORE = /(?:\/\/|#|\/\*|<!--|--)\s*launch-doctor-ignore\s+([a-z0-9
 export function isInlineIgnored(ctx: ProjectContext, f: Finding): boolean {
   const loc = f.location;
   if (!loc?.line) return false;
-  const file = ctx.file(loc.file);
+  const file = ctx.anyFile(loc.file);
   if (!file) return false;
   const lines = file.content.split(/\r?\n/);
   for (const lineNo of [loc.line, loc.line - 1]) {
@@ -167,7 +169,13 @@ export async function runDoctor(root: string, options: Options = {}): Promise<Re
       !only &&
       out.applicable &&
       !out.findings.length &&
-      (!out.passed.length || (check.id === 'email' && out.manual.some((m) => m.id === 'email-dns')));
+      (!out.passed.length ||
+        (check.id === 'email' && out.manual.some((m) => m.id === 'email-dns')) ||
+        // A pass about migrations says nothing about who can read the tables.
+        (check.id === 'database' && out.manual.some((m) => RULES_NOT_SEEN.has(m.id))));
+    // Noted before ignores are applied: it is what caps the grade, and silencing the reminder must not lift that.
+    const rulesNotSeen = !only && check.id === 'database' && out.manual.some((m) => RULES_NOT_SEEN.has(m.id));
+    if (rulesNotSeen) out = { ...out, note: RULES_NOT_SEEN_NOTE };
     const outside = only ? out.findings.filter((f) => !f.location || !only.has(f.location.file)).length : 0;
     // Reporting on some files only: keep findings in those files. "Passed" lines and the checklist describe
     // the whole project, so they would mislead here.

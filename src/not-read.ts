@@ -66,6 +66,7 @@ const ORDER: NotReadReason[] = [
   'too-large',
   'language',
   'partly-read',
+  'keys-only',
   'ignored',
 ];
 
@@ -95,6 +96,8 @@ export function notReadLabel(n: NotRead): string {
       return plural(n.count, `${n.language} file`);
     case 'partly-read':
       return `${plural(n.count, `${n.language} file`)} (keys only)`;
+    case 'keys-only':
+      return `${plural(n.count, 'folder')} checked for keys only`;
     case 'too-large':
       return `${plural(n.count, 'file')} over 1 MB`;
     case 'unreadable':
@@ -140,6 +143,8 @@ function sentence(n: NotRead): string {
       return `Not checked: ${plural(n.count, `${n.language} file`)} (${named(n)}). Launch Doctor does not read ${n.language} code.`;
     case 'partly-read':
       return `Only partly checked: ${plural(n.count, `${n.language} file`)} (${named(n)}), for keys and a few patterns only.`;
+    case 'keys-only':
+      return `Only partly checked: ${plural(n.count, 'folder')} that usually ${n.count === 1 ? 'holds' : 'hold'} generated code (${named(n)}), for keys only. The other checks did not look inside.`;
     case 'too-large':
       return `Not checked: ${plural(n.count, 'file')} over 1 MB (${named(n)}).`;
     case 'unreadable':

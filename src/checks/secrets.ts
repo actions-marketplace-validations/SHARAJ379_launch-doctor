@@ -877,12 +877,28 @@ export const secretsCheck: Check = {
   run(ctx) {
     const out = emptyOutput();
 
+    // Files that are only searched for keys. One that git ignores stays on this computer, like .env.
+    const localOnly = ctx.ignoredAmong(ctx.keyOnlyFiles.filter((f) => !ctx.isTracked(f.path)).map((f) => f.path));
+    const keyOnly = ctx.keyOnlyFiles.filter((f) => !localOnly.has(f.path));
+    const findKeys = (re: RegExp): Match[] => {
+      const matches = ctx.find(re, notRealEnv);
+      for (const file of keyOnly) {
+        const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
+        let found: RegExpExecArray | null;
+        for (let n = 0; n < 100 && (found = g.exec(file.content)); n++) {
+          matches.push({ file, index: found.index, line: ctx.lineOf(file, found.index), match: found });
+          if (found[0].length === 0) g.lastIndex++;
+        }
+      }
+      return matches;
+    };
+
     // 1. Hard-coded API keys
     const seen = new Set<string>();
     let publicGoogleKey = false;
     let hardcoded = 0;
     for (const p of KEY_PATTERNS) {
-      for (const m of ctx.find(p.re, notRealEnv)) {
+      for (const m of findKeys(p.re)) {
         if (p.id !== 'private-key' && looksLikePlaceholder(m.match[0])) continue;
         if (isPublishedSampleKey(m.match[0])) continue;
         if (SAMPLE_KINDS.has(p.id) && isSampleSecret(m.file, m.index, m.match[0])) continue;
@@ -928,7 +944,7 @@ export const secretsCheck: Check = {
     }
 
     // 2. Database connection strings with real passwords
-    for (const m of ctx.find(DB_URL_RE, notRealEnv)) {
+    for (const m of findKeys(DB_URL_RE)) {
       const password = m.match[2]!;
       const host = m.match[3]!;
       if (LOCAL_HOST_RE.test(host) || WEAK_PLACEHOLDER_PW.test(password) || looksLikePlaceholder(password)) continue;
@@ -959,7 +975,7 @@ export const secretsCheck: Check = {
     }
 
     // 3. Supabase service_role keys (they bypass all database security)
-    for (const m of ctx.find(JWT_RE, notRealEnv)) {
+    for (const m of findKeys(JWT_RE)) {
       const payload = decodeJwtPayload(m.match[0]);
       // The keys `supabase start` prints for a local database are the same for everyone and are public.
       if (payload?.iss === 'supabase-demo') continue;

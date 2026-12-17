@@ -28,6 +28,8 @@ npx launch-doctor doctor    # check that Launch Doctor works here; reads only, w
 npx launch-doctor --demo    # shows a built-in fake sample app full of mistakes (see below)
 ```
 
+On Windows, run `npx` from a folder you trust.
+
 `npx launch-doctor --demo` never reads your files, so use it only to see what a report looks like. If you see a Stripe or OpenAI key in a project that has none, you are probably looking at the `--demo` output.
 
 The report shows a verdict, two grades (Security basics and Launch readiness) and the problems to fix first. `npx launch-doctor prompt 1 --copy` copies the first fix prompt, and every prompt is also saved to `LAUNCH_FIXES.md`. That file lists your app's weak spots, so Launch Doctor adds it to your `.gitignore` by default. If a key leaked, rotate it first; the report says where. Run it again to see the grade change.
@@ -66,7 +68,7 @@ The full list of limits: [docs/limits.md](docs/limits.md). How it is tested: [do
 Launch Doctor is also an MCP server, so your AI tool can run the checks, read the findings and fix them with you. In Claude Code, from your project folder:
 
 ```bash
-claude mcp add launch-doctor -- npx -y "launch-doctor@0.4.16" mcp
+claude mcp add launch-doctor -- npx -y "launch-doctor@0.4.17" mcp
 ```
 
 For Cursor, Claude Desktop and native Windows, `npx launch-doctor init --mcp` prints the setup, or see [docs/ai-tools.md](docs/ai-tools.md#mcp-server).
@@ -96,7 +98,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: SHARAJ379/Launch-Doctor@v0.4.16
+      - uses: SHARAJ379/Launch-Doctor@v0.4.17
 ```
 
 Inputs, SARIF code scanning and weekly monitoring: [docs/ci.md](docs/ci.md).

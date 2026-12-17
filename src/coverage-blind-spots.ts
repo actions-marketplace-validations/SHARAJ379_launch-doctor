@@ -1,3 +1,4 @@
+import { uncheckedSecurity } from './grade.js';
 import type { Report } from './types.js';
 
 /**
@@ -259,6 +260,8 @@ export function securityScopeLine(
   command: (c: string) => string = (c) => c,
 ): string {
   const notes = BLIND_SPOTS.flatMap((b) => (b.gradeNote ? [b.gradeNote] : []));
+  const missed = uncheckedSecurity(report?.categories ?? []).map((c) => c.name);
+  const noA = missed.length ? `No A while this is not checked: ${missed.join(', ')}. ` : '';
   const ran = report?.categories
     .filter((c) => c.applicable && !c.skipped && !c.notChecked)
     .flatMap((c) => (Object.hasOwn(SCOPE_WORDS, c.id) ? [SCOPE_WORDS[c.id]!] : []));
@@ -266,7 +269,7 @@ export function securityScopeLine(
   const words = all.length < 2 ? (all[0] ?? 'nothing') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`;
   return (
     text(
-      `An A is not proof your app is secure. It looks for mistakes in ${words}, not ${notes.join(', or ')}. More: `,
+      `${noA}An A is not proof your app is secure. It looks for mistakes in ${words}, not ${notes.join(', or ')}. More: `,
     ) + command(SEE_BLIND_SPOTS)
   );
 }

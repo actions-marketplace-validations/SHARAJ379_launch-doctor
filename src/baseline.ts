@@ -28,7 +28,7 @@ export function fingerprint(ctx: ProjectContext, f: Finding): string {
   const file = f.location?.file ?? '';
   let text = '';
   if (file && f.location?.line) {
-    const content = ctx.file(file)?.content;
+    const content = ctx.anyFile(file)?.content;
     if (content) text = content.split(/\r?\n/)[f.location.line - 1]?.trim() ?? '';
   }
   if (!text) text = f.title;
@@ -41,7 +41,7 @@ export function lineContext(ctx: ProjectContext, f: Finding): string {
   const file = f.location?.file;
   const line = f.location?.line;
   if (!file || !line) return '';
-  return (ctx.file(file)?.content.split(/\r?\n/)[line - 1] ?? '').trim().replace(/\s+/g, ' ');
+  return (ctx.anyFile(file)?.content.split(/\r?\n/)[line - 1] ?? '').trim().replace(/\s+/g, ' ');
 }
 
 /** A short stable id from the rule id, the file and the line's text. */

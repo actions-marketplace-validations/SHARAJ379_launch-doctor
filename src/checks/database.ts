@@ -14,6 +14,8 @@ import {
   noteCut,
   where,
 } from './common.js';
+import { signedInWildcard } from './firebase-rules.js';
+import { selfEscalations } from './supabase-escalation.js';
 import { openness, replaySql } from './sql-replay.js';
 import { analyzeStorage, PRIVATE_BUCKET_NAME } from './supabase-storage.js';
 
@@ -133,6 +135,7 @@ export const databaseCheck: Check = {
     'supabase-rls-missing',
     'supabase-open-policy',
     'supabase-signed-in-write-policy',
+    'supabase-self-escalation-policy',
     'supabase-signed-in-read-policy',
     'supabase-public-read-policy',
     'supabase-public-read',
@@ -141,6 +144,7 @@ export const databaseCheck: Check = {
     'supabase-storage-open-write',
     'supabase-storage-dashboard',
     'firebase-open-rules',
+    'firebase-signed-in-rules',
     'firebase-rules-console',
     'convex-public-mutation',
     'appwrite-open-permission',
@@ -256,6 +260,29 @@ export const databaseCheck: Check = {
         });
       }
       noteCut(out, 'supabase-signed-in-write-policy', 3, signedInWrite.map(policyLine));
+      const escalations = selfEscalations(sqlFiles);
+      for (const p of escalations.slice(0, 3)) {
+        const columns = p.columns.join(', ');
+        out.findings.push({
+          id: 'supabase-self-escalation-policy',
+          subjects: [`table:${p.table}`],
+          severity: 'warning',
+          title: `Supabase policy "${p.name}": users may be able to change ${columns} on their own row in ${p.table}`,
+          display: {
+            title: `Users may be able to give themselves more access: they can update ${columns} in ${p.table}`,
+            reason: `policy "${p.name}" allows updating their whole row`,
+          },
+          why:
+            `This policy lets a signed-in user update their own row in ${p.table}, and ${p.table} has ${p.columns.length === 1 ? `a column called ${columns}` : `columns called ${columns}`}. ` +
+            'Row Level Security picks the rows, not the columns, so the user can set those too (for example role to admin) unless something else stops it. No revoke or trigger that would stop it was found in your SQL files.',
+          location: p.loc,
+          fixPrompt:
+            `In ${where(p.loc)} the Supabase policy "${p.name}" lets users update their own row in "${p.table}", which has ${columns}. ` +
+            `Please write a new SQL migration that stops users from changing ${columns}: either "revoke update on public.${p.table} from anon, authenticated" followed by "grant update (<only the columns users may edit>) on public.${p.table} to authenticated", ` +
+            `or a BEFORE UPDATE trigger that raises an error when one of them changes and the request is not from the service role. Check that editing a normal profile field still works. ${NEW_MIGRATION}`,
+        });
+      }
+      noteCut(out, 'supabase-self-escalation-policy', 3, escalations.map(policyLine));
       const signedInRead = policies.filter((x) => x.kind === 'signed-in-read');
       for (const p of signedInRead.slice(0, 3)) {
         out.findings.push({
@@ -429,6 +456,29 @@ export const databaseCheck: Check = {
           fixPrompt:
             `My Firebase security rules in ${where(loc)} are wide open${testMode ? ' (test mode with a date)' : ''}. ` +
             `Please rewrite them so only signed-in users can read and write their own documents (match on request.auth.uid), public data is read-only, and everything else is denied by default. ` +
+            `Explain each rule in plain English and tell me how to test them with the Firebase Emulator before deploying.`,
+        });
+      }
+      for (const f of ruleFiles) {
+        if (out.findings.some((x) => x.id === 'firebase-open-rules' && x.location?.file === f.path)) continue;
+        const hit = signedInWildcard(f.content);
+        if (!hit) continue;
+        openFound = true;
+        const loc = { file: f.path, line: lineAt(f.content, hit.index) };
+        const what = hit.writes ? 'read, change or delete' : 'read';
+        out.findings.push({
+          id: 'firebase-signed-in-rules',
+          severity: hit.writes ? 'critical' : 'warning',
+          title: `Firebase rules let any signed-in user ${what} ${hit.storage ? 'every file' : 'your whole database'}`,
+          display: {
+            title: `Anyone who signs up can ${what} ${hit.storage ? 'all your files' : 'all your data'}`,
+            reason: `${hit.path} only checks request.auth != null`,
+          },
+          why: `The rule on ${hit.path} covers ${hit.storage ? 'every file in the bucket' : 'every document in the database'}, and its only condition is that the caller is signed in. It does not check who owns the data. If people can create an account, a stranger can ${what} everyone's ${hit.storage ? 'files' : 'data'}.`,
+          location: loc,
+          fixPrompt:
+            `My Firebase security rules in ${where(loc)} allow ${hit.writes ? 'writes' : 'reads'} on ${hit.path} to any signed-in user. ` +
+            `Please replace the catch-all with one rule per collection or folder that compares request.auth.uid with the owner, keep shared data read-only where that is intended, and deny everything else. ` +
             `Explain each rule in plain English and tell me how to test them with the Firebase Emulator before deploying.`,
         });
       }

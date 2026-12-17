@@ -151,6 +151,16 @@ export const RULE_EXPLANATIONS: Record<string, RuleExplanation> = {
       'In a new migration, replace it with a policy that checks ownership, for example "using (auth.uid() = user_id)".',
     falsePositiveHint: `A table that really is meant to be written by anyone (a public guestbook) is rare; add rate limits and ${IGNORE_HINT.charAt(0).toLowerCase()}${IGNORE_HINT.slice(1)}`,
   },
+  'supabase-self-escalation-policy': {
+    title: 'Users can edit a role, plan or credits column on their own row',
+    whyItMatters:
+      'Row Level Security decides which rows a user can update, not which columns. If they may update their own row, they may be able to set role to admin or give themselves credits, with your public key and one request.',
+    howToConfirm:
+      'Signed in as a test user, update the column on your own row from the browser console and read the row back.',
+    howToFix:
+      'Revoke UPDATE on the table from authenticated and grant it for the safe columns only, or add a BEFORE UPDATE trigger that refuses changes to the protected ones, or move them to a table users cannot write.',
+    falsePositiveHint: `A column that only sounds privileged (a "role" that is a job title, a "plan" that is free text) is fine, and so is a guard that was added in the dashboard. ${IGNORE_HINT}`,
+  },
   'supabase-signed-in-write-policy': {
     title: 'Any signed-in user can change every row',
     whyItMatters:
@@ -194,6 +204,16 @@ export const RULE_EXPLANATIONS: Record<string, RuleExplanation> = {
     howToFix:
       'Add an ownership check, for example that the first folder of the path is the user’s id ((storage.foldername(name))[1] = auth.uid()::text).',
     falsePositiveHint: `An upload-only bucket for a public form can be intended; add size limits and a captcha. ${IGNORE_HINT}`,
+  },
+  'firebase-signed-in-rules': {
+    title: 'Firebase rules let every signed-in user read or change everything',
+    whyItMatters:
+      'With open sign-up, "signed in" means anyone on the internet. A rule on /{document=**} that only checks request.auth != null covers every document, including other people’s.',
+    howToConfirm:
+      'In the Firebase console, open the Rules Playground and try another user’s document as a different signed-in user.',
+    howToFix:
+      'Write one rule per collection that compares request.auth.uid with the owner of the document, and deny the rest.',
+    falsePositiveHint: `An internal tool where sign-up is closed and every account is trusted can be fine. ${IGNORE_HINT}`,
   },
   'firebase-open-rules': {
     title: 'Firebase rules let anyone read or write',
@@ -367,6 +387,15 @@ export const RULE_EXPLANATIONS: Record<string, RuleExplanation> = {
   },
 
   // ---------- payments ----------
+  'webhook-missing-signature-fallback': {
+    title: 'Webhook skips the signature check when no signature is sent',
+    whyItMatters:
+      'The sender chooses which headers to send. If a missing signature header means "use the body as it is", anyone can leave it out and your app acts on a made-up message.',
+    howToConfirm:
+      'On a test copy of the app, send the webhook URL a made-up event with no signature header. If it is accepted, the check can be skipped.',
+    howToFix: 'Return a 400 response when the header is missing, and only use the event the signature check returns.',
+    falsePositiveHint: `If something in front of the handler already refuses requests without a valid signature, this is safe. ${IGNORE_HINT}`,
+  },
   'webhook-verify-fallback': {
     title: 'Webhook ignores a failed signature check',
     whyItMatters:

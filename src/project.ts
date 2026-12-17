@@ -135,6 +135,26 @@ const MAX_ASSET_SIZE = 5_000_000;
 const BUILD_OUTPUT = new Set(['build', 'dist', 'out', 'vendor']);
 const inPublic = (relPath: string) => /(^|\/)public(\/|$)/.test(relPath);
 
+/**
+ * Settings files of AI coding tools, in hidden folders that are otherwise left out. MCP server entries are a common
+ * place to paste a live key, so these are read, for keys and nothing else. (.mcp.json is at the root and read anyway.)
+ */
+const AI_CONFIG_FILES: Record<string, readonly string[]> = {
+  '.amazonq': ['mcp.json'],
+  '.claude': ['settings.json', 'settings.local.json', 'mcp.json'],
+  '.codex': ['config.toml'],
+  '.continue': ['config.json', 'config.yaml'],
+  '.cursor': ['mcp.json'],
+  '.gemini': ['settings.json'],
+  '.kiro': ['settings/mcp.json'],
+  '.roo': ['mcp.json'],
+  '.vscode': ['mcp.json', 'settings.json'],
+  '.windsurf': ['mcp.json', 'mcp_config.json'],
+};
+/** Folders under src/ that are left out as generated code, but are part of the source tree: read for keys only. */
+const KEYS_ONLY_DIRS = new Set(['build', 'generated']);
+const MAX_KEYS_ONLY_FILES = 2_000;
+
 export function isCodeFile(file: SourceFile | string): boolean {
   const p = typeof file === 'string' ? file : file.path;
   return CODE_EXT.has(extname(p).toLowerCase());
@@ -318,6 +338,9 @@ export class ProjectContext {
   };
   /** Built JavaScript under public/: served to visitors, so searched for keys and nothing else. */
   readonly builtAssets: SourceFile[] = [];
+  /** AI tool settings files and code under src/build and src/generated: searched for keys and nothing else. */
+  readonly keyOnlyFiles: SourceFile[] = [];
+  private readonly keyOnlyByPath = new Map<string, SourceFile>();
   /** Paths that were not (fully) looked at, for Report.notRead. */
   readonly notRead: NotReadEntry[] = [];
   /** Folders the walk listed, to notice ones that are deleted while the scan runs. */
@@ -492,6 +515,9 @@ export class ProjectContext {
           }
           if (SKIP_DIRS.has(entry.name) || (entry.name.startsWith('.') && entry.name !== '.github')) {
             this.foldersLeftOut.push(entry.name);
+            if (KEYS_ONLY_DIRS.has(entry.name) && /(^|\/)src(\/|$)/.test(rel)) this.readFolderForKeys(relPath);
+            else if (Object.hasOwn(AI_CONFIG_FILES, entry.name))
+              for (const name of AI_CONFIG_FILES[entry.name]!) this.readToolConfig(relPath, name);
             continue;
           }
           // Another project cloned inside this one (like a tool you're trying out) isn't part of this app.
@@ -556,6 +582,70 @@ export class ProjectContext {
     this.files.sort((a, b) => a.path.localeCompare(b.path));
   }
 
+  private readForKeys(relPath: string): boolean {
+    if (this.isIgnoredPath(relPath)) {
+      this.notRead.push({ reason: 'ignored', path: relPath });
+      return false;
+    }
+    try {
+      const full = join(this.root, relPath);
+      const size = statSync(full).size;
+      if (size > MAX_FILE_SIZE) {
+        this.notRead.push({ reason: 'too-large', path: relPath });
+        return false;
+      }
+      if (this.bytesRead + size > this.maxBytes) {
+        this.byteLimitReached = true;
+        return false;
+      }
+      this.bytesRead += size;
+      const decoded = decodeText(readFileSync(full));
+      if (!decoded) return false;
+      const file: SourceFile = { path: relPath, content: decoded.text };
+      this.keyOnlyFiles.push(file);
+      this.keyOnlyByPath.set(relPath, file);
+      return true;
+    } catch (err) {
+      this.noteFailure(err, relPath);
+      return false;
+    }
+  }
+
+  /** One known settings file in a hidden folder, when it is there as a regular file (no links on the way). */
+  private readToolConfig(folder: string, name: string): void {
+    let path = folder;
+    const parts = name.split('/');
+    for (const [i, part] of parts.entries()) {
+      path = `${path}/${part}`;
+      if (entryKind(join(this.root, path)) !== (i === parts.length - 1 ? 'file' : 'dir')) return;
+    }
+    this.readForKeys(path);
+  }
+
+  private readFolderForKeys(folder: string): void {
+    const stack = [folder];
+    let read = 0;
+    while (stack.length && this.keyOnlyFiles.length < MAX_KEYS_ONLY_FILES) {
+      const rel = stack.pop()!;
+      let entries: Dirent[];
+      try {
+        entries = readdirSync(join(this.root, rel), { withFileTypes: true });
+      } catch (err) {
+        this.noteFailure(err, `${rel}/`);
+        continue;
+      }
+      for (const entry of entries) {
+        if (this.keyOnlyFiles.length >= MAX_KEYS_ONLY_FILES) break;
+        const relPath = `${rel}/${entry.name}`;
+        if (entry.isDirectory()) {
+          if (entry.name !== 'node_modules' && !entry.name.startsWith('.') && !this.isIgnoredPath(relPath))
+            stack.push(relPath);
+        } else if (entry.isFile() && shouldRead(entry.name) && this.readForKeys(relPath)) read++;
+      }
+    }
+    if (read) this.notRead.push({ reason: 'keys-only', path: `${folder}/` });
+  }
+
   private readAsset(relPath: string): void {
     try {
       const full = join(this.root, relPath);
@@ -617,7 +707,7 @@ export class ProjectContext {
    * It lets a finding that is gone because it was fixed be told from one that is gone because its file was never read.
    */
   readStatus(relPath: string): { status: 'read' | 'missing' | 'not-read'; reason?: string } {
-    if (this.byPath.has(relPath)) return { status: 'read' };
+    if (this.byPath.has(relPath) || this.keyOnlyByPath.has(relPath)) return { status: 'read' };
     const parts = relPath.split('/');
     if (!relPath || relPath.startsWith('/') || /^[A-Za-z]:/.test(relPath) || parts.includes('..')) {
       return { status: 'not-read', reason: 'the path is not inside the project' };
@@ -765,6 +855,11 @@ export class ProjectContext {
 
   file(path: string): SourceFile | undefined {
     return this.byPath.get(path);
+  }
+
+  /** Like file(), and also the files that are only searched for keys: for the line a finding points at. */
+  anyFile(path: string): SourceFile | undefined {
+    return this.byPath.get(path) ?? this.keyOnlyByPath.get(path);
   }
 
   /**
