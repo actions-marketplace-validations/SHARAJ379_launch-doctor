@@ -228,7 +228,8 @@ function routeHandlers(ctx: ProjectContext, file: SourceFile): Unit[] {
   });
 }
 
-const EXPRESS_ROUTE = /\b(?:app|router|routes|\w+Router)\.(get|post|put|patch|delete|all)\s*\(\s*(["'`])([^"'`]*)\2/g;
+const EXPRESS_ROUTE =
+  /\b(?:app|router|routes|fastify|\w+Router)\.(get|post|put|patch|delete|all)\s*\(\s*(["'`])([^"'`]*)\2/g;
 /** Route middleware that signs the caller in (passed before the handler, or with app.use). */
 const EXPRESS_AUTH_MW =
   /\b(?:\w*[aA]uth\w*|protect\w*|requireUser|requireLogin|ensureLoggedIn|isLoggedIn|loggedIn|verifyToken|verifyJwt|checkJwt|jwtCheck|requireSession|passport\.authenticate|clerkMiddleware|requireAdmin|isAdmin)\b/;
@@ -277,6 +278,24 @@ function authMounts(code: string): { path: string; at: number }[] {
   return out;
 }
 
+const FASTIFY_AUTH_HOOK_NAMES = /^["'`](?:onRequest|preParsing|preValidation|preHandler)["'`]$/;
+
+/** `addHook('onRequest', requireAuth)` and similar in this file: Fastify runs it for the routes added after it. */
+function fastifyAuthHooks(code: string): { path: string; at: number }[] {
+  const out: { path: string; at: number }[] = [];
+  for (const m of code.matchAll(/\.addHook\s*\(/g)) {
+    const open = m.index + m[0].length - 1;
+    const close = matchBracket(code, open);
+    if (close === -1) continue;
+    const [event, hook] = argsOf(code, open, close);
+    if (!event || !hook || !FASTIFY_AUTH_HOOK_NAMES.test(event.text)) continue;
+    const inline = /=>|^(?:async\s+)?function\b/.test(hook.text);
+    if (inline ? /\bjwtVerify\s*\(|\b401\b|unauthori[sz]ed/i.test(hook.text) : isAuthArgument(hook.text))
+      out.push({ path: '', at: m.index });
+  }
+  return out;
+}
+
 function expressRoutes(
   ctx: ProjectContext,
   file: SourceFile,
@@ -286,7 +305,8 @@ function expressRoutes(
   unresolved: Unresolved[],
 ): Unit[] {
   const out: Unit[] = [];
-  const mounts = authMounts(code);
+  const fastify = ctx.uses('fastify');
+  const mounts = [...authMounts(code), ...(fastify ? fastifyAuthHooks(code) : [])];
   const mounted = routers.mounts.get(file.path);
   // Express runs middleware in the order it is registered: app.use(requireAuth) only guards the routes added
   // after it. A route registered earlier in the file is not protected by it.
@@ -294,6 +314,7 @@ function expressRoutes(
   const admins = adminMounts(code);
   EXPRESS_ROUTE.lastIndex = 0;
   for (let m = EXPRESS_ROUTE.exec(code); m; m = EXPRESS_ROUTE.exec(code)) {
+    if (!fastify && m[0].startsWith('fastify.')) continue;
     const open = code.indexOf('(', m.index);
     const close = matchBracket(code, open);
     if (close === -1) continue;
@@ -630,6 +651,10 @@ export function findUnits(
     coveredBy(authMounts(code), path, at),
   );
   unresolved.push(...routers.unresolved);
+  // A Fastify plugin inherits the hooks of whatever registers it, and we don't follow register().
+  const hookFiles = ctx.uses('fastify')
+    ? ctx.files.filter((f) => isServer(f) && isScript(f) && fastifyAuthHooks(ctx.codeOf(f)).length > 0)
+    : [];
   for (const file of ctx.files) {
     if (!isServer(file)) continue;
     const code = ctx.codeOf(file);
@@ -641,13 +666,21 @@ export function findUnits(
       const mounted = routers.mounts.has(file.path);
       if (!FILE_USE_SERVER.test(code) && !PAGE_FILE.test(file.path) && (isRoute(file) || mounted)) {
         let express = expressRoutes(ctx, file, code, routers, isServer, unresolved);
+        // A Fastify plugin's default export registers routes; it is not a handler itself.
+        const plugin = ctx.uses('fastify') && /\bfastify\.(?:get|post|put|patch|delete|all)\s*\(/.test(code);
         // A sign-in was mounted on a router we could not follow. It may be this one, so it is not judged.
         if (routers.lostAuth && !mounted && /\bRouter\s*\(/.test(code)) {
           for (const u of express.filter((x) => !x.authOutside))
             unresolved.push({ file: u.file.path, line: u.line, what: `sign-in for ${u.name}` });
           express = express.filter((x) => x.authOutside);
         }
-        units.push(...routeHandlers(ctx, file), ...express, ...trpcProcedures(ctx, file, code));
+        if (hookFiles.some((f) => f !== file) && /\bfastify\b|FastifyInstance/i.test(code)) {
+          for (const u of express.filter((x) => !x.authOutside))
+            unresolved.push({ file: u.file.path, line: u.line, what: `sign-in for ${u.name}` });
+          express = express.filter((x) => x.authOutside);
+        }
+        const handlers = routeHandlers(ctx, file).filter((u) => !(plugin && u.name === 'DEFAULT'));
+        units.push(...handlers, ...express, ...trpcProcedures(ctx, file, code));
       }
     }
     if (!units.length) continue;

@@ -80,8 +80,8 @@ export const BLIND_SPOTS: BlindSpot[] = [
   },
   {
     id: 'fastify-plugins',
-    text: 'Fastify plugins are not analysed: routes registered as fastify.post(...), and prefixes or sign-in added with register.',
-    readme: 'Fastify plugins are not analysed',
+    text: 'Fastify plugins are not followed: prefixes and sign-in added with register, and routes declared with fastify.route({ ... }).',
+    readme: 'Fastify plugins are not followed',
     applies: (c) => c.ran.has('access'),
   },
   {

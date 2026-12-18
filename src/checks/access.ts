@@ -1436,7 +1436,7 @@ export const accessCheck: Check = {
       const shown = seen.slice(0, 5).join('; ');
       out.manual.push({
         id: 'express-unresolved',
-        title: `Needs manual review: ${seen.length} Express route${seen.length === 1 ? '' : 's'} or router${seen.length === 1 ? '' : 's'} not checked`,
+        title: `Needs manual review: ${seen.length} route${seen.length === 1 ? '' : 's'} or router${seen.length === 1 ? '' : 's'} not checked`,
         how:
           `Launch Doctor could not follow these to their code, so they were not checked for sign-in or ownership: ${shown}` +
           `${seen.length > 5 ? `; and ${seen.length - 5} more` : ''}. Open each and confirm that it rejects callers who aren't signed in, where it should.`,
