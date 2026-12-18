@@ -18,7 +18,7 @@ Launch Doctor 0.0.0, 2026-01-01. Not ready to launch: fix 6 critical issues firs
 - Settings made in the Supabase, Firebase or Stripe dashboards are invisible. Tables created in the Supabase dashboard cannot be checked for Row Level Security from the code, so you only get a reminder.
 - It does not run your app, call your API or read your logs, so errors that only happen at runtime are not found.
 - The access checks look for specific, common patterns, one handler at a time. A sign-in check, an owner filter or a permission check done where they cannot see it \(a shared data layer, a database rule set in a dashboard\) can cause a false alarm, and a handler that checks the wrong thing can pass.
-- Chained routes such as app.route\("/notes"\).post\(...\) are not analysed.
+- Chained routes are read when the path is written in the call, as in app.route\("/notes"\).post\(...\). With the path in a variable they are not analysed.
 - Fastify plugins are not followed: prefixes and sign-in added with register, and routes declared with fastify.route\({ ... }\).
 - Routes are read on objects named app, router, routes or ending in Router; others, such as authRoutes, are not analysed.
 - Methods of class controllers passed as handlers are not followed; they are listed as not checked.

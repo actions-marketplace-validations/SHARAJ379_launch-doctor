@@ -390,6 +390,89 @@ function expressRoutes(
       reachedCode: [...new Set(reached)].map((f) => ctx.codeOf(f)).join('\n'),
     });
   }
+  out.push(...chainedRoutes(ctx, file, code, routers, isServer, unresolved));
+  return out;
+}
+
+const ROUTE_CHAIN = /\b(?:app|router|routes|\w+Router)\s*\.\s*route\s*\(\s*(["'`])([^"'`]*)\1\s*\)/g;
+const CHAIN_LINK = /^\s*\.\s*(get|post|put|patch|delete|all)\s*\(/;
+
+/** `router.route('/notes').get(list).post(requireAuth, create)`: one unit for each method in the chain. */
+function chainedRoutes(
+  ctx: ProjectContext,
+  file: SourceFile,
+  code: string,
+  routers: MountMap,
+  isServer: (f: SourceFile) => boolean,
+  unresolved: Unresolved[],
+): Unit[] {
+  const out: Unit[] = [];
+  const mounts = authMounts(code);
+  const admins = adminMounts(code);
+  const mounted = routers.mounts.get(file.path);
+  for (const route of code.matchAll(ROUTE_CHAIN)) {
+    const own = route[2]!;
+    const path = mounted ? `${mounted.prefix.replace(/\/+$/, '')}${own}` : own;
+    // Middleware given to .all() runs before the methods chained after it.
+    let shared = '';
+    let pos = route.index + route[0].length;
+    for (
+      let link = CHAIN_LINK.exec(code.slice(pos, pos + 300));
+      link;
+      link = CHAIN_LINK.exec(code.slice(pos, pos + 300))
+    ) {
+      const open = pos + link[0].length - 1;
+      const close = matchBracket(code, open);
+      if (close === -1) break;
+      pos = close + 1;
+      const args = argsOf(code, open, close);
+      const last = args.at(-1);
+      if (!last) continue;
+      const inline = /=>|^(?:async\s+)?function\b/.test(last.text);
+      if (link[1] === 'all' && !inline && args.every((x) => isAuthArgument(x.text) || isAdminArgument(x.text))) {
+        shared += ` ${args.map((x) => x.text).join(' ')}`;
+        continue;
+      }
+      const method = link[1] === 'all' ? 'ANY' : link[1]!.toUpperCase();
+      const before = `${shared} ${code.slice(open + 1, last.at)}`;
+      let source: { file: SourceFile; start: number; end: number };
+      let wrapper = '';
+      if (inline) source = { file, start: open, end: close + 1 };
+      else {
+        const handler = resolveHandler(ctx, file, last.text);
+        if (handler === 'skip') continue;
+        if (handler && !isServer(handler.found.file)) continue;
+        if (!handler) {
+          unresolved.push({ file: file.path, line: ctx.lineOf(file, open), what: `handler of ${method} ${path}` });
+          continue;
+        }
+        source = handler.found;
+        wrapper = handler.wrapper;
+      }
+      const middleware = `${before} ${wrapper}`;
+      const text = ctx.codeOf(source.file).slice(source.start, source.end);
+      const reached = [...reach(ctx, source.file, text).files, ...reach(ctx, file, before).files];
+      out.push({
+        kind: 'express',
+        name: `${method} ${path}`,
+        method,
+        urlPath: path || null,
+        params: '',
+        paramsFromCaller: false,
+        shared: '',
+        authOutside:
+          Boolean(mounted?.authed) || coveredBy(mounts, own, route.index) || EXPRESS_AUTH_MW.test(middleware),
+        adminOnly:
+          Boolean(mounted?.adminOnly) || coveredBy(admins, own, route.index) || /\b\w*[aA]dmin\w*\b/.test(middleware),
+        followed: !inline || Boolean(mounted?.authed),
+        file: source.file,
+        text,
+        start: source.start,
+        line: ctx.lineOf(source.file, source.start),
+        reachedCode: [...new Set(reached)].map((f) => ctx.codeOf(f)).join('\n'),
+      });
+    }
+  }
   return out;
 }
 

@@ -74,8 +74,8 @@ export const BLIND_SPOTS: BlindSpot[] = [
   },
   {
     id: 'route-chains',
-    text: 'Chained routes such as app.route("/notes").post(...) are not analysed.',
-    readme: 'Chained routes such as',
+    text: 'Chained routes are read when the path is written in the call, as in app.route("/notes").post(...). With the path in a variable they are not analysed.',
+    readme: 'Chained routes are read when',
     applies: (c) => c.ran.has('access'),
   },
   {
