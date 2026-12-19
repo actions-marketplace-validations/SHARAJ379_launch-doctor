@@ -115,7 +115,7 @@ This is the short report `npx launch-doctor --demo` prints in an 80-column termi
   ██║  ██║██║   ██║██║        ██║   ██║   ██║██╔══██╗
   ██████╔╝╚██████╔╝╚██████╗   ██║   ╚██████╔╝██║  ██║
   ╚═════╝  ╚═════╝  ╚═════╝   ╚═╝    ╚═════╝ ╚═╝  ╚═╝
-  Launch Doctor v0.4.17 · my-weekend-saas · 13 files · Vite, React, Supabase +2
+  Launch Doctor v0.4.17 · my-weekend-saas · 12 files · Vite, React, Supabase +2
 
   NOT READY TO LAUNCH: 6 critical problems
 
@@ -125,7 +125,7 @@ This is the short report `npx launch-doctor --demo` prints in an 80-column termi
   FIX THESE FIRST
 
   1. Anyone can use your Stripe account: the live secret key is in your code
-     src/lib/stripe.ts:1  sent to every visitor's browser
+     .cursor/mcp.json:6  visible to anyone who can see your code
      Rotate the key first: https://dashboard.stripe.com/apikeys
 
   2. Anyone can run up your OpenAI bill: the key is public in your website

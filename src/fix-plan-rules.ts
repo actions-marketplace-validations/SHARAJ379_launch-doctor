@@ -136,6 +136,7 @@ export const FIX_RULES: Record<string, FixRule> = {
   'client-only-admin-check': code('client-gate', 'about 30 min', 'project'),
   'jwt-not-verified': code('server-auth', 'about 30 min', 'file'),
   'jwt-none-algorithm': code('server-auth', 'about 5 min', 'file'),
+  'jwt-no-expiry': code('server-auth', 'about 30 min', 'file'),
   'supabase-getsession-server': code('server-auth', 'about 30 min', 'file'),
   'test-other-users-data': human('checklist', 'about 30 min'),
   'express-unresolved': human('checklist', 'about 30 min'),

@@ -117,6 +117,7 @@ Inputs, SARIF code scanning and weekly monitoring: [docs/ci.md](docs/ci.md).
 - [CI integration](docs/ci.md): GitHub Actions, SARIF, pull request comments and scheduled monitoring
 - [AI coding tools](docs/ai-tools.md): fix prompts, hooks and fast mode, the MCP server
 - [Live site scan](docs/live-scan.md): what `scan <url>` checks
+- [Reading your grade](docs/grades.md): what A to F means, and when there is no letter
 - [How it works](docs/how-it-works.md): the checks, the grading, the pipeline and network use
 - [Limits](docs/limits.md): what it cannot do
 - [Accuracy](docs/accuracy.md): measured results and how it is tested

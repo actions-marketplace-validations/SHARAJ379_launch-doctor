@@ -15,16 +15,48 @@ scripts/seed.ts
 **/*.fixture.ts
 ```
 
-A plain word without path characters represents a finding id. Anything containing `/`, `*`, or `.`, or matching an existing file or folder on disk, is treated as a path pattern. Finding ids that do not correspond to any known check produce a warning to catch typos. Only the first 1,000 entries are used; if the file has more, the report says how many were skipped (and `--json` has `ignoreLinesSkipped`). The file is read only when it is a regular file in the project, not a symlink.
+Everything after a `#` is a comment. The file is read from the top of the folder you scan; one in a subfolder is not used.
+
+### Ids and paths
+
+Each line is either a finding id or a path:
+
+- **A finding id** is a word of lowercase letters, digits and `-` that is not the name of a file or folder in the project. It hides that finding, or that "check yourself" item, in every file. Each fix in `LAUNCH_FIXES.md` names its id, and `npx launch-doctor explain <n>` shows it after the word `rule` (the value after `id` names one finding and is not what goes here). An id that matches no check produces a warning, to catch typos.
+- **Anything else is a path pattern**, as is a bare word that names an existing file or folder. The matching files are not read at all, so nothing in them is reported, leaked keys included. They are listed as not checked.
+
+### Path patterns
+
+Patterns work much like `.gitignore`:
+
+| Line | Leaves out |
+|---|---|
+| `legacy/` | the `legacy` folder or file, at any depth |
+| `scripts/seed.ts` | that one file, from the top of the project |
+| `/notes.txt` | `notes.txt` at the top only |
+| `*.fixture.ts` | matching files at any depth |
+| `**/fixtures/*.ts` | `.ts` files directly inside any `fixtures` folder |
+| `!keep.fixture.ts` | nothing: it brings back a file an earlier line left out |
+
+The last matching line wins. As in git, a `!` line cannot bring back a file whose folder is left out, because the folder is not opened.
+
+### What ignoring does to the result
+
+Hidden findings and files do not count toward the grade or fail `--ci`, and the report says how many items were hidden. Prefer the narrowest line that works: one inline comment before a path, a path before an id. To accept what is there today and still hear about new problems, use a [baseline](#baseline).
+
+In a pull request check, the GitHub Action reads this file from the base branch, so a pull request cannot hide its own findings (see [CI](ci.md)).
+
+Only the first 1,000 entries are used; if the file has more, the report says how many were skipped (and `--json` has `ignoreLinesSkipped`). The file is read only when it is a regular file in the project, not a symlink.
 
 ## Inline ignores
 
-To silence a specific finding at a single line, place a `launch-doctor-ignore <id>` directive on that line or the line directly above it. All directive styles are supported (`//`, `#`, `/* */`, `<!-- -->`, SQL `--`), and multiple ids can be separated by commas:
+To silence a specific finding at a single line, without hiding it anywhere else, place a `launch-doctor-ignore <id>` directive on that line or the line directly above it. All directive styles are supported (`//`, `#`, `/* */`, `<!-- -->`, SQL `--`), and multiple ids can be separated by commas:
 
 ```ts
 // launch-doctor-ignore stripe-test-key
 const STRIPE_TEST_KEY = 'sk_test_...';
 ```
+
+This works for findings that point at a line. A finding about the whole project (such as `no-error-tracking`) has no line, so silence it by id in `.launchdoctorignore`.
 
 ## Baseline
 

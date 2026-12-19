@@ -21,6 +21,7 @@ import {
   noteCut,
   middlewareSources,
 } from './common.js';
+import { jwtExpiry } from './jwt-expiry.js';
 import { replaySql } from './sql-replay.js';
 import { MIDDLEWARE_BLOCKS, matcherEntries } from './costs.js';
 
@@ -732,6 +733,24 @@ const PY_BODY_VAR = /^[ \t]*(\w+)\s*=\s*request\.(?:json|get_json\(\s*\)|data|fo
 const SCHEMA_SENSITIVE =
   /\b(role|is_?admin|isAdmin|is_staff|is_superuser|credits|balance|plan|tier|is_?verified|emailVerified|stripe\w*|subscription\w*|price|amount)\b/;
 
+/** Where this code accepts tokens with no signature, or null. */
+function acceptsNoneAlgorithm(code: string): number | null {
+  const direct = /algorithms?\s*[:=]\s*(?:\[[^\]]*["']none["']|["']none["'])/i.exec(code);
+  if (direct) return direct.index;
+  // jose: UnsecuredJWT.decode() is the call that accepts an unsigned token.
+  const unsecured = /\bUnsecuredJWT\s*\.\s*decode\s*\(/.exec(code);
+  if (unsecured) return unsecured.index;
+  // The list kept in a constant: { algorithms: ALLOWED } or { algorithms }.
+  for (const use of code.matchAll(/\balgorithms\b\s*(?::\s*([A-Za-z_$][\w$]{0,80}))?\s*(?=[,}])/g)) {
+    const name = escapeRe(use[1] ?? 'algorithms');
+    const list = new RegExp(
+      `(?<![\\w$.])(?:const|let|var)\\s+${name}\\b[^=;\\n]{0,120}=\\s*\\[([^\\]]{0,400})\\]`,
+    ).exec(code);
+    if (list && /["']none["']/i.test(list[1]!)) return list.index;
+  }
+  return null;
+}
+
 function fileOnce(items: { file: SourceFile; index: number }[]): { file: SourceFile; index: number }[] {
   const seen = new Set<string>();
   return items.filter((i) => !seen.has(i.file.path) && seen.add(i.file.path));
@@ -779,6 +798,7 @@ export const accessCheck: Check = {
     'client-only-admin-check',
     'jwt-not-verified',
     'jwt-none-algorithm',
+    'jwt-no-expiry',
     'supabase-getsession-server',
     'test-other-users-data',
     'express-unresolved',
@@ -1325,9 +1345,9 @@ export const accessCheck: Check = {
     for (const f of ctx.files) {
       if (!server(f)) continue;
       const code = ctx.codeOf(f);
-      const none = /algorithms?\s*[:=]\s*(?:\[[^\]]*["']none["']|["']none["'])/i.exec(code);
-      if (none && /jwt|jose|token/i.test(code)) {
-        const l = { file: f.path, line: ctx.lineOf(f, none.index) };
+      const none = acceptsNoneAlgorithm(code);
+      if (none !== null && /jwt|jose|token/i.test(code)) {
+        const l = { file: f.path, line: ctx.lineOf(f, none) };
         out.findings.push({
           id: 'jwt-none-algorithm',
           severity: 'critical',
@@ -1397,6 +1417,8 @@ export const accessCheck: Check = {
     }
     if (!out.findings.some((f) => f.id.startsWith('jwt-')) && usesTokens)
       out.passed.push('Login tokens are verified, not just decoded');
+
+    jwtExpiry(ctx, server, out);
 
     // 8. Supabase getSession() trusted on the server.
     if (usesSupabase) {

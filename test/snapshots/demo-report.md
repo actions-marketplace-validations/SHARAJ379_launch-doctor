@@ -8,7 +8,7 @@ Launch Doctor 0.0.0, 2026-01-01. Not ready to launch: fix 6 critical issues firs
 
 ## What was checked
 
-- 13 files checked.
+- 12 files checked.
 - Not checked from the code: dashboard settings \(Supabase, Stripe, hosting\), production environment variables, backups and real sign-ins.
 
 ## What it cannot see
@@ -43,9 +43,9 @@ Launch Doctor 0.0.0, 2026-01-01. Not ready to launch: fix 6 critical issues firs
 
 ### 1. Anyone can use your Stripe account: the live secret key is in your code
 
-**Where:** `src/lib/stripe.ts:1` · **Rule:** `stripe-live-key` · **Id:** `xxxxxxxx`
+**Where:** `.cursor/mcp.json:6` · **Rule:** `stripe-live-key` · **Id:** `xxxxxxxx`
 
-**This finding:** This file is sent to every visitor's browser, so anyone can copy the key \(sk\_live\_…exe9\) and use your account.
+**This finding:** Anyone who can see your code \(GitHub, collaborators, AI tools\) can copy this key \(sk\_live\_…exe9\) and use your account. Keys belong in environment variables.
 
 **Why it matters:** Anyone who can see this file \(a visitor's browser, a public repository, a collaborator, an AI tool\) can copy the key and charge cards, issue refunds and read your customers. Bots scan GitHub and websites for keys within minutes of them appearing.
 

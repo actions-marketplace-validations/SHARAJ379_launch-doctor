@@ -245,7 +245,7 @@ test('a clean project gets the clean verdict, with what was and was not checked'
   const report = (await variations()).find(([label]) => label === 'nothing')![1];
   const text = plain(renderShortReport(report));
   assert.match(text, /Nice work: no problems found in what this scan checked/);
-  assert.match(text, /Checked secrets, database, access control, .* in 13 files\./s);
+  assert.match(text, /Checked secrets, database, access control, .* in 12 files\./s);
   assert.ok(
     text
       .replace(/\s+/g, ' ')

@@ -376,6 +376,14 @@ export const RULE_EXPLANATIONS: Record<string, RuleExplanation> = {
     howToFix: 'Allow only the algorithm your tokens are signed with (HS256 or RS256).',
     falsePositiveHint: 'This is almost never intended outside a test.',
   },
+  'jwt-no-expiry': {
+    title: 'Login tokens that never expire',
+    whyItMatters: 'A token with no expiry time, or one verified without checking it, keeps working after it leaks.',
+    howToConfirm:
+      'Look for an expiresIn or setExpirationTime where the token is signed, and for ignoreExpiration where it is verified.',
+    howToFix: 'Sign tokens with a short expiry time, and leave the expiry check on when verifying.',
+    falsePositiveHint: `A token that is meant to be permanent, such as an unsubscribe link, can stay as it is. ${IGNORE_HINT}`,
+  },
   'supabase-getsession-server': {
     title: 'supabase.auth.getSession() trusted on the server',
     whyItMatters:
